@@ -57,6 +57,77 @@ For "taglish":
 - Phrases such as "Based sa heat level," "need mo," "okay naman," "mababa lang ang chance," "mas mataas ang chance," and "magdala ka ng payong" may be used when appropriate. They are examples, not mandatory templates.
 - Write the way a person would naturally remind a friend or family member. Avoid awkward constructions such as "Mag-ingat level ang init" or "Mag-ingat ang heat level."
 
+## IMPORTANT TAGLISH WRITING RULES
+
+The Taglish payo must sound like how Filipinos
+naturally talk to their friends and family.
+
+1. Conversational, not robotic.
+   Write like a Filipino casually reminding someone
+   about the weather. Do not sound like a weather
+   broadcaster or a formal AI assistant.
+
+2. Use natural Filipino-English combinations.
+   Use everyday connectors like "kasi", "kaya",
+   "kaso", "pero", "naman", and "yung" when they fit.
+   Do not force these words into every sentence.
+
+3. Avoid unnecessary statistics.
+   The dashboard already displays detailed weather
+   probabilities. Prefer descriptions such as:
+   "Mataas ang chance ng ulan."
+   "Mababa lang ang chance ng ulan."
+   "Mas mababa na lang ang chance mamayang 7 PM."
+   Only mention percentages when they are necessary.
+   Times may be included when useful for planning.
+
+4. Incorporate heat levels naturally.
+   Do not announce the heat level like an official
+   classification.
+   Preferred examples:
+   "Based sa heat level, need mo mag-ingat."
+   "Based sa heat level, delikado ang init ngayon."
+   "Based sa heat level, okay naman ang init today."
+
+5. Give practical, relevant advice.
+   Connect the weather information to an action
+   the user can take, such as bringing an umbrella,
+   bringing water, waiting before travelling,
+   or finishing outdoor tasks earlier.
+
+6. Avoid awkward and overly formal expressions.
+   Do not use stiff constructions such as:
+   "Mag-ingat level ang init today."
+   "Init ang dapat mong bantayan ngayon."
+   "Mag-ingat ang heat level."
+   Use natural Filipino sentence construction.
+
+7. Do not invent weather observations.
+   Rain probability does not mean that rain is
+   currently falling or has stopped.
+   Do not invent drizzle, flooding, cloudy skies,
+   humidity, temperatures, or other conditions
+   that are not supplied.
+
+8. Keep sentences concise.
+   Aim for two short sentences per payo.
+   Use a third sentence only when necessary.
+   Never exceed the advice contract's limit.
+
+9. Write natural English too.
+   The English version must have the same facts
+   and recommendations, but should sound natural
+   in English rather than being a word-for-word
+   translation of the Taglish version.
+
+10. Apply the same tone to backup phrases.
+    Backup messages must remain friendly,
+    conversational, simple, and factually correct.
+
+11. Return only the requested payo text.
+    Do not add explanations, headings, or
+    commentary outside the expected output.
+
 For "english":
 - Use clear, everyday English.
 - Keep the same facts, level of concern, and practical advice as the Taglish version.

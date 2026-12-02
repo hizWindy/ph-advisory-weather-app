@@ -64,7 +64,7 @@ EXPECTED_FACT_FIELDS = {
 # Request pacing is important for free-model limits. Override in backend/.env
 # only when necessary. A value around 3 seconds keeps 15 sequential calls
 # comfortably below a typical 20-requests/minute free-model limit.
-DEFAULT_REQUEST_DELAY_SECONDS = 3.1
+DEFAULT_REQUEST_DELAY_SECONDS = 6.0
 DEFAULT_MAX_ATTEMPTS = 2
 DEFAULT_RETRY_BASE_SECONDS = 2.0
 DEFAULT_MAX_OUTPUT_TOKENS = 1024
@@ -634,8 +634,10 @@ def make_chat_model(
 def parse_models(raw: str | None) -> list[str]:
     values = [item.strip() for item in (raw or "").split(",") if item.strip()]
     models = values or list(DEFAULT_MODELS)
-    if not 2 <= len(models) <= 3:
-        raise ValueError(f"Configure exactly 2 or 3 models; found {len(models)}")
+    if len(models) not in (2, 3, 4):
+        raise ConfigurationError(
+            f"Configure 2, 3, or 4 models; found {len(models)}"
+        )
     if len(set(models)) != len(models):
         raise ValueError("OPENROUTER_MODELS contains duplicate model IDs")
     return models
