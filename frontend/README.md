@@ -41,7 +41,7 @@ The app will start with Vite hot-reload enabled:
 - **Local URL:** [http://localhost:5173/](http://localhost:5173/)
 - **Network URL:** Run `npm run dev -- --host` to expose to your local network.
 
-Open [http://localhost:5173/](http://localhost:5173/) in your web browser. You should see the PH Weather Advisory welcome screen.
+Open [http://localhost:5173/](http://localhost:5173/) in your web browser. You should see the PH Weather Advisory app frame with its five sections.
 
 ---
 
@@ -72,10 +72,11 @@ frontend/
 └── src/                   # React application source code
     ├── main.jsx           # React DOM mounting entrypoint
     ├── App.jsx            # Main app shell and layout
+    ├── App.css            # App frame layout (phone-first, one column)
     ├── style.css          # Core styles and design system tokens
     ├── counter.ts         # Utility module
     ├── assets/            # App images and illustrations
-    └── components/        # Weather UI components (in progress)
+    └── components/        # CityPicker, ForecastList, PayoCard, AlisUwi, HeatCard (placeholders)
 ```
 
 ---

@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function HeatIndexCard() {
+export default function HeatCard() {
   return (
     <div className="component-card">
       <h3>HeatCard</h3>
