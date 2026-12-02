@@ -258,3 +258,100 @@ https://open-meteo.com/en/docs
 WMO Weather Interpretation Codes:
 
 https://open-meteo.com/en/docs#weathervariables
+
+
+## Local PostgreSQL Setup Using Docker Compose
+
+### Prerequisites
+
+Before starting, make sure you have:
+
+- Docker Desktop installed and running.
+- Docker Compose available.
+- The project cloned locally.
+
+### 1. Configure Environment Variables
+
+Copy the example environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and update the database credentials for your local environment.
+
+The environment variables are:
+
+- POSTGRES_DB
+- POSTGRES_USER
+- POSTGRES_PASSWORD
+
+Do not commit the local `.env` file.
+
+### 2. Start PostgreSQL
+
+From the repository root, run:
+
+```bash
+docker compose up -d
+```
+
+This starts the PostgreSQL 16 container in detached mode.
+
+### 3. Verify the Database
+
+Check the container status:
+
+```bash
+docker compose ps
+```
+
+Check the PostgreSQL logs:
+
+```bash
+docker compose logs db
+```
+
+Verify that PostgreSQL is accepting connections:
+
+```bash
+docker compose exec db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+### 4. Connect Using pgAdmin
+
+Open pgAdmin and register a new server.
+
+Under the General tab:
+
+- Name: PH Advisory Weather Local
+
+Under the Connection tab:
+
+- Host name/address: localhost
+- Port: 5432
+- Maintenance database: Value of POSTGRES_DB in .env
+- Username: Value of POSTGRES_USER in .env
+- Password: Value of POSTGRES_PASSWORD in .env
+
+Click Save.
+
+You should now be able to connect to the PostgreSQL database through pgAdmin.
+
+### 5. Stop PostgreSQL
+
+To stop the PostgreSQL container:
+
+```bash
+docker compose down
+```
+
+The named volume preserves the database data when the container is removed.
+
+To remove the database volume and its stored data:
+
+```bash
+docker compose down -v
+```
+
+Warning: Only use the second command when you intentionally want to delete the local database data.
