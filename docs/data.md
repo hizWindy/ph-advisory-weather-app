@@ -54,9 +54,9 @@ The following coordinates are used for the city requests:
 |---|---:|---:|
 | Manila | 14.6042 | 120.9822 |
 | Cebu | 10.3167 | 123.8907 |
-| Davao | 7.1907 | 125.4553 |
+| Davao | 7.0731 | 125.6128 |
 
-**Note:** The Davao coordinates above are from the earlier Davao API request. The current `davao.ts` script needs to be updated because it currently contains Cebu's coordinates.
+**Note:** These match the `latitude` and `longitude` in `manila.ts`, `cebu.ts` and `davao.ts` in `backend/src/services/open-meteo/`. The city list in `backend/data/cities.json` uses its own coordinates for each city.
 
 ## 3. Hourly Weather Variables
 
@@ -172,8 +172,6 @@ The application can use these codes to identify weather conditions and display t
 ## 8. Important Notes
 
 - Temperature values are measured in degrees Celsius.
-## Notes
-
 - Precipitation probability is represented as a percentage.
 - Wind speed and wind gust values are measured in kilometers per hour.
 - Precipitation, rain, and showers are measured in millimeters.
@@ -184,7 +182,7 @@ The application can use these codes to identify weather conditions and display t
 - The saved JSON files serve as sample forecast responses for local development and testing.
 - The API response latitude and longitude may differ slightly from the requested coordinates because the response identifies the weather grid location used.
 
-## PostgreSQL Database Plan
+## 9. PostgreSQL Database Plan
 
 ### Overview
 
@@ -249,7 +247,7 @@ Stores weather forecast records for each city.
 - Forecast timestamps use TIMESTAMPTZ.
 - Database credentials and passwords must not be committed to the repository.
 
-## 9. References
+## 10. References
 
 Open-Meteo Forecast API Documentation:
 
