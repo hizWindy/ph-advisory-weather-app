@@ -182,7 +182,25 @@ Run the test suite using `pytest`:
 pytest -v
 ```
 
-All tests verify that `/`, `/health`, `/cities`, and `/cities/{city_id}` return HTTP 200 with valid schema structures.
+| Test file | What it checks |
+|---|---|
+| `tests/test_main.py` | `/`, `/health`, `/cities` and `/cities/{city_id}` (including the 404 case) |
+| `tests/test_rules.py` | The rain rule in `app/rules.py` (rainy hour at 60% or more) |
+| `tests/test_fetch_forecast.py` | Forecast validation in `scripts/fetch_forecast.py` |
+| `tests/test_try_models.py` | Prompt and sample parsing in `ai/try_models.py` |
+
+---
+
+## Scripts
+
+Run these from `backend/` with the virtual environment active.
+
+| Command | What it does |
+|---|---|
+| `python scripts/fetch_forecast.py manila` | Gets the 7-day hourly forecast for one city from Open-Meteo and checks it |
+| `node scripts/check-city-forecasts.cjs` | Checks that every city in `data/cities.json` returns a forecast |
+| `python ai/try_models.py --dry-run` | Checks the AI model comparison setup without calling OpenRouter |
+| `python ai/try_models.py` | Compares OpenRouter models and writes `docs/model-comparison.md` (needs `OPENROUTER_API_KEY` in `.env`) |
 
 ---
 
@@ -196,15 +214,28 @@ backend/
 ├── .env                    # Local environment variables (ignored by git)
 ├── app/
 │   ├── __init__.py
-│   └── main.py             # FastAPI entrypoint and routes
+│   ├── main.py             # FastAPI entrypoint and routes
+│   └── rules.py            # Rain rule: which hours count as rainy
+├── ai/
+│   ├── taglish-phrases.md  # Taglish phrase bank and tone guide
+│   ├── prompts.md          # System prompt and few-shot examples for the payo
+│   ├── samples.md          # 10 sample forecasts with the expected payo
+│   └── try_models.py       # Compares OpenRouter models on the samples
 ├── data/
 │   ├── cities.json         # MJ's curated list of Philippine cities
-│   └── samples/            # Open-Meteo 7-day weather sample datasets
+│   └── samples/            # Open-Meteo 7-day weather samples (Asia/Manila time)
 │       ├── cebu.json
 │       ├── davao.json
 │       └── manila.json
+├── scripts/
+│   ├── fetch_forecast.py        # Fetch and validate one city's forecast
+│   └── check-city-forecasts.cjs # Check that every city returns a forecast
+├── src/services/open-meteo/     # TypeScript scripts that request the samples
 └── tests/
     ├── __init__.py
-    └── test_main.py        # Automated test suite
+    ├── test_main.py             # API endpoints
+    ├── test_rules.py            # Rain rule
+    ├── test_fetch_forecast.py   # Forecast validation
+    └── test_try_models.py       # AI prompt and sample parsing
 ```
 
