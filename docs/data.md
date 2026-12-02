@@ -269,6 +269,7 @@ Before starting, make sure you have:
 - Docker Desktop installed and running.
 - Docker Compose available.
 - The project cloned locally.
+- pgAdmin 4 installed (if you want to manage the database through a graphical interface).
 
 ### 1. Configure Environment Variables
 
@@ -280,13 +281,15 @@ Copy-Item .env.example .env
 
 Open `.env` and update the database credentials for your local environment.
 
-The environment variables are:
+The required environment variables are:
 
-- POSTGRES_DB
-- POSTGRES_USER
-- POSTGRES_PASSWORD
+- `POSTGRES_DB`
+- `POSTGRES_USER`
+- `POSTGRES_PASSWORD`
 
-Do not commit the local `.env` file.
+Do not commit the local `.env` file to GitHub.
+
+**Note:** PostgreSQL uses these environment variables when initializing a new database. If the Docker volume already exists, changing the values in `.env` will not automatically update the existing database credentials.
 
 ### 2. Start PostgreSQL
 
@@ -306,6 +309,8 @@ Check the container status:
 docker compose ps
 ```
 
+Wait until the PostgreSQL container reports `Up (healthy)`.
+
 Check the PostgreSQL logs:
 
 ```bash
@@ -318,27 +323,55 @@ Verify that PostgreSQL is accepting connections:
 docker compose exec db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 ```
 
+A successful connection check should return a message indicating that PostgreSQL is accepting connections.
+
 ### 4. Connect Using pgAdmin
 
 Open pgAdmin and register a new server.
 
-Under the General tab:
+**General tab:**
 
 - Name: PH Advisory Weather Local
 
-Under the Connection tab:
+**Connection tab:**
 
-- Host name/address: localhost
-- Port: 5432
-- Maintenance database: Value of POSTGRES_DB in .env
-- Username: Value of POSTGRES_USER in .env
-- Password: Value of POSTGRES_PASSWORD in .env
+- Host name/address: `127.0.0.1`
+- Port: `5433`
+- Maintenance database: Value of `POSTGRES_DB` in `.env`
+- Username: Value of `POSTGRES_USER` in `.env`
+- Password: Value of `POSTGRES_PASSWORD` in `.env`
 
-Click Save.
+Enable Save password if desired, then click Save.
+
+**Note:** The host port is `5433` because Docker maps host port `5433` to PostgreSQL's internal container port `5432`.
 
 You should now be able to connect to the PostgreSQL database through pgAdmin.
 
-### 5. Stop PostgreSQL
+### 5. Verify Database Persistence
+
+The PostgreSQL database uses a named Docker volume to preserve data when the container is stopped or removed.
+
+To verify persistence:
+
+1. Create a test table and insert a sample record using pgAdmin.
+2. Stop the PostgreSQL container:
+
+```bash
+docker compose down
+```
+
+3. Start PostgreSQL again:
+
+```bash
+docker compose up -d
+```
+
+4. Reconnect to the database through pgAdmin.
+5. Query the test table to verify that the previously inserted record still exists.
+
+The data should remain available after restarting the container.
+
+### 6. Stop PostgreSQL
 
 To stop the PostgreSQL container:
 
@@ -354,4 +387,4 @@ To remove the database volume and its stored data:
 docker compose down -v
 ```
 
-Warning: Only use the second command when you intentionally want to delete the local database data.
+**Warning:** Only use the second command when you intentionally want to delete the local database data. This operation permanently removes the data stored in the Docker volume.
