@@ -1,50 +1,98 @@
+# API Contract
 
-### Endpoint: GET /health
+The web addresses the frontend calls on the backend. Locally the backend runs at `http://127.0.0.1:8000`, and the interactive docs are at `/docs`.
 
+| Endpoint | What it returns | Status |
+|---|---|---|
+| `GET /health` | Service status, UTC timestamp and uptime | Built |
+| `GET /cities` | All supported cities | Built |
+| `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
+| `GET /forecast?city={city_id}` | Hourly and daily forecast for a city | Planned (Week 2) |
+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Planned (Week 2) |
+
+## GET /health
+
+```json
 {
   "status": "healthy",
   "timestamp": "2026-11-13T22:26:00Z",
   "uptime": 3600
 }
+```
 
-###Endpoint: GET /cities
+## GET /cities
 
+Returns every city in `backend/data/cities.json` (20 cities). City ids are lowercase with dashes, such as `quezon-city`. The example is trimmed to three cities.
+
+```json
 {
   "cities": [
     {
       "id": "manila",
       "name": "Manila",
-      "country": "Philippines",
-      "latitude": 14.6042,
-      "longitude": 120.9822,
-      "timezone": "Asia/Manila",
-      "elevation": 10.0
+      "province": "NCR",
+      "region": "National Capital Region",
+      "postal_code": "1000",
+      "latitude": 14.5995,
+      "longitude": 120.9842,
+      "timezone": "Asia/Manila"
     },
     {
-      "id": "cebu",
-      "name": "Cebu",
-      "country": "Philippines",
-      "latitude": 10.3167,
-      "longitude": 123.8907,
-      "timezone": "Asia/Manila",
-      "elevation": 14.0
+      "id": "cebu-city",
+      "name": "Cebu City",
+      "province": "Cebu",
+      "region": "Central Visayas",
+      "postal_code": "6000",
+      "latitude": 10.3157,
+      "longitude": 123.8854,
+      "timezone": "Asia/Manila"
     },
     {
-      "id": "davao",
-      "name": "Davao",
-      "country": "Philippines",
+      "id": "davao-city",
+      "name": "Davao City",
+      "province": "Davao del Sur",
+      "region": "Davao Region",
+      "postal_code": "8000",
       "latitude": 7.1907,
       "longitude": 125.4553,
-      "timezone": "Asia/Manila",
-      "elevation": 20.0
+      "timezone": "Asia/Manila"
     }
   ]
 }
+```
 
-###Endpoint: GET /forecast
+## GET /cities/{city_id}
 
-GET /forecast?city=manila
+`GET /cities/davao-city`
 
+```json
+{
+  "id": "davao-city",
+  "name": "Davao City",
+  "province": "Davao del Sur",
+  "region": "Davao Region",
+  "postal_code": "8000",
+  "latitude": 7.1907,
+  "longitude": 125.4553,
+  "timezone": "Asia/Manila"
+}
+```
+
+An unknown id returns HTTP 404:
+
+```json
+{
+  "detail": "City with id or name 'xyz' was not found."
+}
+```
+
+## GET /forecast
+
+Planned for Week 2. `GET /forecast?city=manila`
+
+The example is trimmed to 3 hours and 2 days. The real response covers 7 days: 168 hourly entries and 7 daily entries.
+
+```json
 {
   "latitude": 14.6042,
   "longitude": 120.9822,
@@ -89,11 +137,13 @@ GET /forecast?city=manila
     "uv_index_max": [8.5, 7.9]
   }
 }
+```
 
-###Endpoint: GET /payo
+## GET /payo
 
-GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil
+Planned for Week 2. `GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil`
 
+```json
 {
   "city": "Manila",
   "travel_window": {
@@ -114,8 +164,4 @@ GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil
     "rain_probability_peak": "35%"
   }
 }
-
-
-
-
-
+```
