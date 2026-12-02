@@ -1,4 +1,3 @@
-
 # PH Weather Advisor – Advice Function Contract
 
 ## Input (`facts`)
@@ -66,15 +65,19 @@
   "rain_chance_at_return_percent": 80,
   "heat_level": "OK"
 }
+```
 
-### Payo out
+**Payo out:**
 
+```json
 {
   "payo": "Okay ang alis mo ng 7:00 AM; 10% ang chance ng ulan sa oras na iyon. May 80% chance ng ulan sa uwian mong 6:00 PM, kaya magdala ka ng payong.",
   "message_source": "ai"
 }
+```
 
-###Example 2 — English, backup response
+### Example 2 — English, backup response
+
 **Facts in:**
 
 ```json
@@ -102,10 +105,13 @@
   "rain_chance_at_return_percent": 70,
   "heat_level": "Mag-ingat"
 }
+```
 
-### Payo out
+**Payo out:**
+
+```json
 {
   "payo": "Your heat level is Mag-ingat today. Drink water and take breaks in the shade. There is a 70% chance of rain at your 5:00 PM return, so bring an umbrella.",
   "message_source": "backup"
 }
-
+```
