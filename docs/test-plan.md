@@ -66,3 +66,24 @@ Feature 4: Heat Check
 - Checks use the exact field names from the API contract.
 - The team has confirmed the rain and heat thresholds.
 - Khair and Fredelina have reviewed the test plan.
+
+6. Postman Collection (Import & Run)
+
+Collection file: `docs/postman/ph-weather-advisory.postman_collection.json`
+
+How to import into Postman:
+1. Open the Postman desktop or web app.
+2. Click **Import** in the top-left corner of your workspace.
+3. Choose **files** (or drag and drop) `docs/postman/ph-weather-advisory.postman_collection.json`.
+4. Confirm that **PH Weather Advisory API** appears under **Collections**.
+
+Configure variables:
+- `baseUrl` defaults to `http://127.0.0.1:8000` (matching the local FastAPI backend).
+- `cityId` defaults to `manila` and `unknownCityId` defaults to `unknown-city-404`.
+- To point to a different server, edit the collection **Variables** tab or override `baseUrl` in a Postman Environment.
+
+How to run and view passing/failing checks:
+1. Start the backend server locally (`cd backend` and run `uvicorn app.main:app --reload`).
+2. Open **PH Weather Advisory API** in Postman, click **Run**, ensure all requests are checked, and click **Run PH Weather Advisory API** (or send each request individually and check the **Test Results** tab).
+3. Review the runner summary to see which assertions pass and which fail for `GET /health`, `GET /cities`, `GET /cities/{id}`, `GET /cities/{id} (Unknown City - 404)`, `GET /forecast`, and `GET /payo`.
+4. Optional CLI run (if Newman is installed): `newman run docs/postman/ph-weather-advisory.postman_collection.json`.
