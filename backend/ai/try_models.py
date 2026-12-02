@@ -119,6 +119,8 @@ class ModelResult:
     partial_output: str | None = None
     reasoning_tokens: int | None = None
 
+class ConfigurationError(ValueError):
+    """Raised when the model comparison configuration is invalid."""
 
 class EmptyModelResponseError(RuntimeError):
     """Raised when the SDK returns a response object without usable text."""
