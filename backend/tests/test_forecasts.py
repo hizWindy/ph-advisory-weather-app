@@ -1,7 +1,7 @@
 
 import json
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -338,3 +338,192 @@ def test_empty_forecast_list_does_not_connect_to_database(monkeypatch):
     )
 
     assert forecasts.save_forecasts([]) == 0
+
+def make_saved_forecast(fetched_at):
+    """Create sample saved forecast data for freshness tests."""
+
+    return {
+        "city_id": "manila",
+        "hourly": {
+            "time": ["2026-12-07T10:00:00+08:00"],
+            "temperature_2m": [29.0],
+            "apparent_temperature": [32.0],
+            "precipitation_probability": [40],
+            "weather_code": [2],
+        },
+        "fetched_at": fetched_at,
+    }
+
+# ============================================================
+# FORECAST FRESHNESS TESTS
+# ============================================================
+
+def test_get_forecast_returns_fresh_saved_data_without_refresh(monkeypatch):
+    """Return saved forecasts without calling Open-Meteo when fresh."""
+
+    city = {
+        "id": "manila",
+        "name": "Manila",
+    }
+
+    saved = make_saved_forecast(
+        datetime.now(timezone.utc) - timedelta(minutes=30)
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_city_by_id",
+        lambda city_id: city,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_saved_forecast",
+        lambda city_id: saved,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "refresh_city",
+        lambda city_id: pytest.fail(
+            "Open-Meteo should not be called for fresh data."
+        ),
+    )
+
+    result = forecasts.get_forecast("manila")
+
+    assert result["city_id"] == "manila"
+    assert result["stale"] is False
+    assert result["hourly"] == saved["hourly"]
+
+
+def test_get_forecast_refreshes_old_saved_data(monkeypatch):
+    """Refresh saved forecasts when they are older than one hour."""
+
+    city = {
+        "id": "manila",
+        "name": "Manila",
+    }
+
+    old_saved = make_saved_forecast(
+        datetime.now(timezone.utc) - timedelta(hours=2)
+    )
+
+    fresh_saved = make_saved_forecast(
+        datetime.now(timezone.utc)
+    )
+
+    saved_reads = iter([old_saved, fresh_saved])
+    refresh_calls = []
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_city_by_id",
+        lambda city_id: city,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_saved_forecast",
+        lambda city_id: next(saved_reads),
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "refresh_city",
+        lambda city_id: refresh_calls.append(city_id),
+    )
+
+    result = forecasts.get_forecast("manila")
+
+    assert refresh_calls == ["manila"]
+    assert result["stale"] is False
+    assert result["fetched_at"] == fresh_saved["fetched_at"].isoformat()
+    assert result["hourly"] == fresh_saved["hourly"]
+
+
+def test_get_forecast_returns_stale_data_when_api_fails(monkeypatch):
+    """Return saved forecasts with stale=True when Open-Meteo fails."""
+
+    city = {
+        "id": "manila",
+        "name": "Manila",
+    }
+
+    old_saved = make_saved_forecast(
+        datetime.now(timezone.utc) - timedelta(hours=2)
+    )
+
+    def fail_refresh(city_id):
+        raise forecasts.httpx.ConnectError(
+            "Internet connection unavailable.",
+            request=forecasts.httpx.Request(
+                "GET",
+                forecasts.API_URL,
+            ),
+        )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_city_by_id",
+        lambda city_id: city,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_saved_forecast",
+        lambda city_id: old_saved,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "refresh_city",
+        fail_refresh,
+    )
+
+    result = forecasts.get_forecast("manila")
+
+    assert result["city_id"] == "manila"
+    assert result["stale"] is True
+    assert result["hourly"] == old_saved["hourly"]
+
+
+def test_get_forecast_raises_error_when_no_saved_data_and_api_fails(
+    monkeypatch,
+):
+    """Raise an error when API fails and no saved forecast exists."""
+
+    city = {
+        "id": "manila",
+        "name": "Manila",
+    }
+
+    def fail_refresh(city_id):
+        raise forecasts.httpx.ConnectError(
+            "Internet connection unavailable.",
+            request=forecasts.httpx.Request(
+                "GET",
+                forecasts.API_URL,
+            ),
+        )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_city_by_id",
+        lambda city_id: city,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "get_saved_forecast",
+        lambda city_id: None,
+    )
+
+    monkeypatch.setattr(
+        forecasts,
+        "refresh_city",
+        fail_refresh,
+    )
+
+    with pytest.raises(RuntimeError, match="no saved forecast"):
+        forecasts.get_forecast("manila")
