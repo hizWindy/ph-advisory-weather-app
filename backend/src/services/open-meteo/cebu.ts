@@ -5,6 +5,8 @@ const params = {
     longitude: 123.8907,
     daily: ["temperature_2m_max", "temperature_2m_min", "uv_index_max", "uv_index_clear_sky_max"],
     hourly: ["temperature_2m", "apparent_temperature", "precipitation_probability", "weather_code", "relative_humidity_2m", "dew_point_2m", "showers", "pressure_msl", "soil_temperature_54cm", "soil_temperature_18cm", "soil_temperature_6cm", "soil_temperature_0cm", "soil_moisture_0_to_1cm", "soil_moisture_1_to_3cm", "soil_moisture_3_to_9cm", "soil_moisture_9_to_27cm", "soil_moisture_27_to_81cm", "wind_gusts_10m", "wind_speed_10m", "precipitation", "rain", "visibility", "cloud_cover_low", "wind_direction_10m", "cloud_cover", "evapotranspiration", "et0_fao_evapotranspiration", "vapour_pressure_deficit", "surface_pressure"],
+    timezone: "Asia/Manila",
+    forecast_days: 7,
 };
 const url = "https://api.open-meteo.com/v1/forecast";
 const responses = await fetchWeatherApi(url, params);
