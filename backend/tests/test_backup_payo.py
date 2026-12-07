@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.ai.backup import backup_payo
+from app.ai.fact_check import check_payo
 from app.ai.payo import PayoConfigurationError, make_payo
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -66,7 +67,8 @@ def _sentence_count(text: str) -> int:
 def test_backup_covers_rain_and_no_rain_for_each_heat_and_language(heat, lang, rain):
     text = backup_payo(_facts(heat, lang, rain), lang)
     assert text
-    assert 2 <= _sentence_count(text) <= 3
+    assert 2 <= _sentence_count(text) < 3
+    assert check_payo(text, _facts(heat, lang, rain))
     if rain == "high":
         assert "5 PM" in text
         if lang == "taglish":
@@ -87,8 +89,10 @@ def test_backup_covers_rain_and_no_rain_for_each_heat_and_language(heat, lang, r
 def test_backup_handles_low_and_missing_rain_data(heat, lang):
     low = backup_payo(_facts(heat, lang, "low"), lang)
     missing = backup_payo(_facts(heat, lang, "missing"), lang)
-    assert 2 <= _sentence_count(low) <= 3
-    assert 2 <= _sentence_count(missing) <= 3
+    assert 2 <= _sentence_count(low) < 3
+    assert 2 <= _sentence_count(missing) < 3
+    assert check_payo(low, _facts(heat, lang, "low"))
+    assert check_payo(missing, _facts(heat, lang, "missing"))
     if lang == "taglish":
         assert "Mababa lang ang chance ng ulan" in low
         assert "Walang available na rain forecast" in missing
