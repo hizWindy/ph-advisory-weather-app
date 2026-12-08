@@ -8,7 +8,7 @@ The web addresses the frontend calls on the backend. Locally the backend runs at
 | `GET /cities` | All supported cities | Built |
 | `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
 | `GET /forecast?city={city_id}` | 7-day forecast summary (`high`, `low`, `max_rain_chance`, `rainy_hours`, `heat_level`) and `stale` flag | Built |
-| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Planned (Week 2) |
+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice and the forecast facts used for the advice | Built |
 
 ## GET /health
 
@@ -140,27 +140,45 @@ An unknown city returns HTTP 404:
 
 ## GET /payo
 
-Planned for Week 2. `GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil`
+`GET /payo?city=manila&leave=07:00&return=18:00&lang=taglish`
+
+`leave` and `return` are optional local times in strict 24-hour `HH:mm` format. The endpoint uses the first available forecast date. Each requested time is matched to that date's hourly forecast; its rain chance and `rainy` flag are `null` if no value is available for that exact time. A chance of 60% or higher is considered rainy. `lang` is `taglish` (default) or `english`.
 
 ```json
 {
-  "city": "Manila",
-  "travel_window": {
-    "leave": "2026-11-15",
-    "return": "2026-11-18"
-  },
-  "language": "fil",
-  "summary": "Inaasahan ang maulap na kalangitan na may bahagyang pag-ulan sa ilang araw. Magdala ng payong.",
-  "recommendations": [
-    "Magdala ng payong o kapote dahil may tsansa ng pag-ulan sa hapon.",
-    "Ang temperatura ay aabot sa 32°C, kaya magsuot ng magagaang kasuotan.",
-    "Mabuti ang kondisyon para sa paglalakbay sa labas tuwing umaga."
-  ],
-  "weather_highlights": {
-    "max_temperature_avg": 31.8,
-    "min_temperature_avg": 25.2,
-    "dominant_weather_code": 2,
-    "rain_probability_peak": "35%"
+  "payo": "65% ang chance ng ulan sa alis mo ng 7:00 AM; 40% ang chance ng ulan sa uwian mo ng 6:00 PM. Magdala ka ng payong sa biyahe.",
+  "message_source": "backup",
+  "facts": {
+    "city": "Manila",
+    "date": "2026-12-02",
+    "language": "taglish",
+    "rain_chance_by_hour": [
+      {
+        "time": "2026-12-02T07:00:00+08:00",
+        "chance_percent": 65
+      },
+      {
+        "time": "2026-12-02T18:00:00+08:00",
+        "chance_percent": 40
+      }
+    ],
+    "leave_time": "07:00",
+    "rain_chance_at_leave_percent": 65,
+    "rainy_at_leave": true,
+    "return_time": "18:00",
+    "rain_chance_at_return_percent": 40,
+    "rainy_at_return": false,
+    "heat_level": null
   }
 }
 ```
+
+Invalid times return HTTP 422 with a clear format message, for example:
+
+```json
+{
+  "detail": "Query parameter 'leave' must be a valid 24-hour time in HH:mm format (for example, 07:00)."
+}
+```
+
+An unknown city returns HTTP 404. An unavailable forecast returns HTTP 502.
