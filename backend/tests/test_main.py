@@ -218,3 +218,69 @@ def test_forecast_endpoint_upstream_failure_returns_502(monkeypatch):
     response = client.get("/forecast?city=manila")
     assert response.status_code == 502
 
+
+def _mock_payo_forecast(monkeypatch):
+    hourly = {
+        "time": ["2026-12-02T07:00", "2026-12-02T18:00"],
+        "temperature_2m": [25, 28],
+        "apparent_temperature": [27, 30],
+        "precipitation_probability": [65, 40],
+    }
+    monkeypatch.setattr(
+        forecast_service.fetch_forecast_script,
+        "get_forecast",
+        lambda city_id: {"hourly": hourly, "stale": False},
+        raising=False,
+    )
+
+
+def test_payo_endpoint_returns_rain_facts_for_leave_and_return(monkeypatch):
+    _mock_payo_forecast(monkeypatch)
+
+    response = client.get("/payo?city=manila&leave=07:00&return=18:00")
+
+    assert response.status_code == 200
+    data = response.json()
+    facts = data["facts"]
+    assert data["message_source"] == "backup"
+    assert facts["leave_time"] == "07:00"
+    assert facts["rain_chance_at_leave_percent"] == 65
+    assert facts["rainy_at_leave"] is True
+    assert facts["return_time"] == "18:00"
+    assert facts["rain_chance_at_return_percent"] == 40
+    assert facts["rainy_at_return"] is False
+    assert facts["rain_chance_by_hour"] == [
+        {
+            "time": "2026-12-02T07:00:00+08:00",
+            "chance_percent": 65,
+        },
+        {
+            "time": "2026-12-02T18:00:00+08:00",
+            "chance_percent": 40,
+        },
+    ]
+
+
+def test_payo_endpoint_without_times_returns_null_travel_facts(monkeypatch):
+    _mock_payo_forecast(monkeypatch)
+
+    response = client.get("/payo?city=manila")
+
+    assert response.status_code == 200
+    facts = response.json()["facts"]
+    assert facts["leave_time"] is None
+    assert facts["rain_chance_at_leave_percent"] is None
+    assert facts["rainy_at_leave"] is None
+    assert facts["return_time"] is None
+    assert facts["rain_chance_at_return_percent"] is None
+    assert facts["rainy_at_return"] is None
+
+
+@pytest.mark.parametrize("bad_time", ["7:00", "24:00", "12:60", "noon"])
+def test_payo_endpoint_rejects_invalid_times_with_clear_422(bad_time):
+    response = client.get(f"/payo?city=manila&leave={bad_time}")
+
+    assert response.status_code == 422
+    assert "leave" in response.json()["detail"]
+    assert "HH:mm" in response.json()["detail"]
+
