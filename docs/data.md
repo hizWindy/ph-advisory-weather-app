@@ -433,3 +433,80 @@ The refresh command can optionally be scheduled to run every hour using Windows 
 Make sure the scheduled task has access to the required environment variables, database connection, and API configuration.
 
 **Note:** Hourly scheduling is optional. The refresh command must also work when executed manually without Windows Task Scheduler or Cron.
+
+## Forecast Data Health Report
+
+The application provides a data health report to inspect the quality and freshness of saved weather forecast records for all registered cities.
+
+### Running the Report
+
+Run the following command from the `backend` directory:
+
+```bash
+python -m app.data.report
+```
+
+### What the Report Checks
+
+The report retrieves registered cities and their saved forecast records from PostgreSQL.
+
+It provides the following information for every city:
+
+| Check | Description |
+|---|---|
+| Hours saved | Total number of forecast records currently saved for the city |
+| Newest `fetched_at` | Most recent timestamp indicating when forecast data was retrieved |
+| Missing forecast hours | Detects missing or unexpected hourly intervals between saved forecast timestamps |
+| Odd values | Identifies suspicious temperature, feels-like temperature, precipitation probability, and weather code values |
+| Data freshness | Identifies whether the latest forecast retrieval is outdated |
+
+### Data Freshness Rule
+
+The report uses the existing one-hour forecast freshness threshold.
+
+- **HEALTHY** – Forecast data is less than one hour old, with no detected gaps or suspicious values.
+- **OLD DATA** – The newest `fetched_at` is at least one hour old or is unavailable.
+- **CHECK DATA** – The forecast data is recent, but missing hourly intervals or suspicious values were detected.
+- **NO DATA** – No forecast records are available for the registered city.
+
+### Forecast Validation
+
+The report checks the following conditions:
+
+- Temperature and feels-like temperature are within the configured sanity range of -90°C to 65°C.
+- Rain probability is between 0 and 100.
+- Weather codes belong to the supported WMO weather interpretation codes.
+- Forecast timestamps have consecutive hourly intervals.
+
+### Report Summary
+
+After checking all registered cities, the terminal displays a summary containing:
+
+- Total cities checked.
+- Number of healthy cities.
+- Number of cities with old data.
+- Number of cities with data issues.
+- Number of cities without forecast records.
+
+### Important Notes
+
+- The report is read-only and does not modify existing forecast records.
+- All saved forecast records are counted, including records from previous fetch batches.
+- The newest `fetched_at` is used to determine data freshness.
+- Missing intervals are checked between available forecast timestamps.
+- The report does not automatically refresh outdated forecasts.
+- The existing forecast refresh command can be executed separately when updated forecast data is needed.
+
+### Testing
+
+Run the report unit tests:
+
+```bash
+python -m pytest tests/test_report.py -v
+```
+
+Run the complete backend test suite:
+
+```bash
+python -m pytest
+```
