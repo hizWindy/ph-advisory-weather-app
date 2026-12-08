@@ -1,5 +1,6 @@
 import pytest
 from fastapi.testclient import TestClient
+from unittest.mock import patch
 
 from app.main import app
 
@@ -60,4 +61,36 @@ def test_city_by_id():
 def test_city_by_id_not_found():
     response = client.get("/cities/nonexistent-city-xyz")
     assert response.status_code == 404
+
+
+def test_payo_taglish_no_key_returns_backup(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
+        response = client.get("/payo", params={
+            "city": "manila",
+            "lang": "fil",
+            "leave": "07:00",
+            "return": "18:00",
+        })
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "backup"
+    assert isinstance(data["text"], str)
+    assert data["text"]
+    assert data["facts"]["city"] == "Manila"
+    assert data["facts"]["language"] == "taglish"
+    assert data["facts"]["leave_time"] == "07:00"
+    assert data["facts"]["return_time"] == "18:00"
+
+
+def test_payo_english_no_key_returns_backup(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
+        response = client.get("/payo", params={"city": "cebu-city", "lang": "en"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "backup"
+    assert data["facts"]["language"] == "english"
 
