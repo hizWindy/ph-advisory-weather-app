@@ -386,3 +386,50 @@ docker compose down -v
 ```
 
 **Warning:** Only use the second command when you intentionally want to delete the local database data. This operation permanently removes the data stored in the Docker volume.
+
+
+## Refreshing Forecasts for All Cities
+
+The application supports refreshing weather forecasts for all registered cities using a single Python command.
+
+### Manual Execution
+
+Run the following command from the `backend` directory:
+
+```bash
+python -m app.data.refresh_all
+```
+
+### What the Command Does
+
+- Retrieves all registered cities from the PostgreSQL database.
+- Refreshes each city's forecast sequentially.
+- Pauses one second between city refreshes.
+- Reports updated, skipped, and failed cities.
+- Continues processing even when an individual city fails.
+- Prints a final summary after processing all cities.
+
+### Optional: Hourly Automatic Scheduling
+
+The refresh command can optionally be scheduled to run every hour using Windows Task Scheduler. Automatic scheduling is not required; the command can also be executed manually.
+
+#### Windows Task Scheduler Setup
+
+1. Open **Windows Task Scheduler**.
+2. Select **Create Task**.
+3. Under the Triggers tab, click **New**.
+4. Set the task to repeat every **1 hour**.
+5. Under the Actions tab, click **New**.
+6. Select **Start a program**.
+7. Configure the following:
+
+   - **Program/script:** Your Python interpreter path.
+   - **Add arguments:** `-m app.data.refresh_all`
+   - **Start in:** Absolute path to your project's `backend` directory.
+
+8. Click **OK** to save the action.
+9. Save the task.
+
+Make sure the scheduled task has access to the required environment variables, database connection, and API configuration.
+
+**Note:** Hourly scheduling is optional. The refresh command must also work when executed manually without Windows Task Scheduler or Cron.
