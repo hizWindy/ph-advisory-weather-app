@@ -8,7 +8,7 @@ The web addresses the frontend calls on the backend. Locally the backend runs at
 | `GET /cities` | All supported cities | Built |
 | `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
 | `GET /forecast?city={city_id}` | Hourly and daily forecast for a city | Planned (Week 2) |
-| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Planned (Week 2) |
++| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Built |
 
 ## GET /health
 
@@ -88,80 +88,87 @@ An unknown id returns HTTP 404:
 
 ## GET /forecast
 
-Planned for Week 2. `GET /forecast?city=manila`
+`GET /forecast?city=manila`
 
-The example is trimmed to 3 hours and 2 days. The real response covers 7 days: 168 hourly entries and 7 daily entries.
+Returns a 7-day summarized forecast for the requested city,
+plus a `stale` flag indicating whether the forecast data is stale.
+
+### Response Fields
+
+- `city`: Canonical city ID.
+- `stale`: Whether forecast data is stale.
+- `days`: List of up to 7 daily forecast summaries.
+
+Each day contains:
+
+- `date`: Forecast date (YYYY-MM-DD).
+- `high`: Highest temperature for the day (°C).
+- `low`: Lowest temperature for the day (°C).
+- `max_rain_chance`: Maximum hourly rain probability (%).
+- `rainy_hours`: Hours with precipitation probability >= 60%.
+- `heat_level`: Daytime peak heat classification:
+  `OK`, `Mag-ingat`, `Delikado`, or `null`.
+
+Rainy hour entries contain:
+
+- `time`: Forecast timestamp in local city time.
+- `precipitation_probability`: Rain probability (%).
+
+Heat level uses the peak feels-like temperature
+between 08:00 and 17:00.
+
+The actual response contains up to seven daily entries.
+
+### Example Response
 
 ```json
 {
-  "latitude": 14.6042,
-  "longitude": 120.9822,
-  "generationtime_ms": 0.1234,
-  "utc_offset_seconds": 28800,
-  "timezone": "Asia/Manila",
-  "timezone_abbreviation": "PST",
-  "elevation": 10.0,
-  "hourly_units": {
-    "time": "iso8601",
-    "temperature_2m": "°C",
-    "relative_humidity_2m": "%",
-    "precipitation_probability": "%",
-    "weather_code": "WMO code",
-    "wind_speed_10m": "km/h"
-  },
-  "hourly": {
-    "time": [
-      "2026-11-13T00:00",
-      "2026-11-13T01:00",
-      "2026-11-13T02:00"
-    ],
-    "temperature_2m": [28.5, 27.9, 27.4],
-    "relative_humidity_2m": [78, 82, 85],
-    "precipitation_probability": [10, 15, 20],
-    "weather_code": [1, 2, 3],
-    "wind_speed_10m": [12.5, 10.1, 9.4]
-  },
-    "daily_units": {
-    "time": "iso8601",
-    "temperature_2m_max": "°C",
-    "temperature_2m_min": "°C",
-    "uv_index_max": "UV Index"
-  },
-  "daily": {
-    "time": [
-      "2026-11-13",
-      "2026-11-14"
-    ],
-    "temperature_2m_max": [32.1, 31.5],
-    "temperature_2m_min": [25.0, 24.8],
-    "uv_index_max": [8.5, 7.9]
-  }
+  "city": "manila",
+  "stale": false,
+  "days": [
+    {
+      "date": "2026-12-08",
+      "high": 33.8,
+      "low": 26.0,
+      "max_rain_chance": 75,
+      "rainy_hours": [
+        {
+          "time": "2026-12-08T14:00",
+          "precipitation_probability": 75
+        }
+      ],
+      "heat_level": "Mag-ingat"
+    }
+  ]
 }
 ```
 
 ## GET /payo
 
-Planned for Week 2. `GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil`
+`GET /payo?city=manila&lang=fil&leave=07:00&return=18:00`
+
+Returns a short payo together with the facts used to generate it.
+
+- `city` is required. Accepts a city id (for example `manila`) or city name.
+- `lang` accepts `fil`/`taglish` for Taglish or `en`/`english` for English. It defaults to Taglish.
+- `leave` and `return` are optional `HH:mm` times. ISO 8601 values are also accepted.
+- `source` is `ai` when the configured OpenRouter model succeeds, and `backup` when no key or internet/API/model service is available.
+- The endpoint never exposes an AI or weather-network error page. Weather and AI failures fall back to the backup payo.
 
 ```json
 {
-  "city": "Manila",
-  "travel_window": {
-    "leave": "2026-11-15",
-    "return": "2026-11-18"
-  },
-  "language": "fil",
-  "summary": "Inaasahan ang maulap na kalangitan na may bahagyang pag-ulan sa ilang araw. Magdala ng payong.",
-  "recommendations": [
-    "Magdala ng payong o kapote dahil may tsansa ng pag-ulan sa hapon.",
-    "Ang temperatura ay aabot sa 32°C, kaya magsuot ng magagaang kasuotan.",
-    "Mabuti ang kondisyon para sa paglalakbay sa labas tuwing umaga."
-  ],
-  "weather_highlights": {
-    "max_temperature_avg": 31.8,
-    "min_temperature_avg": 25.2,
-    "dominant_weather_code": 2,
-    "rain_probability_peak": "35%"
+  "text": "Based sa heat level, mag-ingat sa init ngayon. Magdala ng tubig at humanap ng lilim.",
+  "source": "backup",
+  "facts": {
+    "city": "Manila",
+    "date": "2026-12-08",
+    "language": "taglish",
+    "rain_chance_by_hour": [],
+    "leave_time": "07:00",
+    "rain_chance_at_leave_percent": null,
+    "return_time": "18:00",
+    "rain_chance_at_return_percent": null,
+    "heat_level": "OK"
   }
 }
 ```
