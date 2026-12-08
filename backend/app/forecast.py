@@ -11,7 +11,7 @@ import sys
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from app.rules import rainy_hours
+from app.rules import is_rainy, rainy_hours
 
 # Ensure backend/ is importable so scripts.fetch_forecast resolves regardless of cwd.
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -333,4 +333,87 @@ def build_seven_day_forecast(city_query: str) -> dict[str, Any]:
         "city": city_record["id"],
         "stale": stale,
         "days": days,
+    }
+
+
+def build_advice_facts(
+    city_query: str,
+    language: str,
+    leave_time: str | None = None,
+    return_time: str | None = None,
+) -> dict[str, Any]:
+    """Build the advice-contract facts from the first available forecast day."""
+    city_record = resolve_city(city_query)
+    rows, _ = _normalize_raw_forecast(get_forecast(city_record["id"]))
+    if not rows:
+        raise ForecastUnavailableError(
+            f"No hourly forecast entries returned for city '{city_record['id']}'."
+        )
+
+    local_tz = _resolve_timezone(city_record.get("timezone") or "Asia/Manila")
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+
+    for row in rows:
+        parsed = _parse_datetime(_first_present(row, _TIME_KEYS), local_tz)
+        if parsed is None:
+            continue
+        iso_time, date_str, hour, minute = parsed
+        grouped[date_str].append(
+            {
+                "iso_time": iso_time,
+                "time": f"{hour:02d}:{minute:02d}",
+                "minute_of_day": hour * 60 + minute,
+                "temp": _first_present(row, _TEMP_KEYS),
+                "feels_like": _first_present(row, _FEELS_LIKE_KEYS),
+                "rain": _first_present(row, _RAIN_KEYS),
+            }
+        )
+
+    if not grouped:
+        raise ForecastUnavailableError(
+            f"Forecast data for '{city_record['id']}' contained no valid timestamps."
+        )
+
+    date_str = min(grouped)
+    entries = grouped[date_str]
+    rain_by_hour: list[dict[str, Any]] = []
+    for entry in entries:
+        chance = entry["rain"]
+        if not _is_finite_number(chance) or not 0 <= chance <= 100:
+            continue
+        local_time = datetime.fromisoformat(entry["iso_time"])
+        if local_time.tzinfo is None and local_tz is not None:
+            local_time = local_time.replace(tzinfo=local_tz)
+        rain_by_hour.append(
+            {
+                "time": local_time.isoformat(timespec="seconds"),
+                "chance_percent": chance,
+            }
+        )
+
+    def rain_at(time_value: str | None) -> int | float | None:
+        if time_value is None:
+            return None
+        for entry in entries:
+            chance = entry["rain"]
+            if entry["time"] == time_value and _is_finite_number(chance) and 0 <= chance <= 100:
+                return chance
+        return None
+
+    leave_chance = rain_at(leave_time)
+    return_chance = rain_at(return_time)
+    heat_level = _summarize_day(date_str, entries)["heat_level"]
+
+    return {
+        "city": city_record.get("name", city_record["id"]),
+        "date": date_str,
+        "language": language,
+        "rain_chance_by_hour": rain_by_hour,
+        "leave_time": leave_time,
+        "rain_chance_at_leave_percent": leave_chance,
+        "rainy_at_leave": is_rainy(leave_chance) if leave_chance is not None else None,
+        "return_time": return_time,
+        "rain_chance_at_return_percent": return_chance,
+        "rainy_at_return": is_rainy(return_chance) if return_chance is not None else None,
+        "heat_level": heat_level,
     }
