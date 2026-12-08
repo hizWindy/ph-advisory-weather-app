@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.ai.backup import backup_payo
-from app.ai.fact_check import check_payo
+from app.ai.fact_check import check_payo, get_payo_check_issues
 from app.ai.payo import PayoConfigurationError, make_payo
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -97,8 +97,8 @@ def test_backup_handles_low_and_missing_rain_data(heat, lang):
         assert "Mababa lang ang chance ng ulan" in low
         assert "Walang available na rain forecast" in missing
     else:
-        assert "chance of rain is low" in low
-        assert "not available right now" in missing
+        assert "The chance of rain is low today" in low
+        assert "rain-forecast information right now" in missing
 
 
 def test_backup_uses_leave_and_return_context_and_formats_time():
@@ -177,7 +177,7 @@ def test_make_payo_falls_back_on_timeout(monkeypatch):
     facts = _facts("Delikado", "english", "high")
     result = make_payo(facts, model=TimeoutModel())
     assert result["message_source"] == "backup"
-    assert "heat is dangerous" in result["payo"]
+    assert "dangerously hot out today" in result["payo"]
     assert "chance of rain" in result["payo"]
 
 
@@ -207,3 +207,130 @@ def test_make_payo_does_not_hide_invalid_facts_with_backup():
     facts["heat_level"] = "Extreme"
     with pytest.raises(ValueError, match="heat_level"):
         make_payo(facts)
+
+
+
+def test_english_backup_uses_natural_english_phrasing():
+    facts = _facts("Mag-ingat", "english", "low")
+    text = backup_payo(facts, "english")
+    assert text.startswith(
+        "Be cautious of the heat today; bring water and use an umbrella "
+        "for shade when you're outdoors."
+    )
+    assert "Based on the heat level" not in text
+    assert "The heat level is" not in text
+    assert "The chance of rain is low today, but check the latest forecast before heading out." in text
+    assert check_payo(text, facts)
+
+
+def test_english_delikado_backup_is_natural_and_concise():
+    facts = _facts("Delikado", "english", "missing")
+    text = backup_payo(facts, "english")
+    assert text.startswith(
+        "It's dangerously hot out today, so avoid going out unless absolutely "
+        "necessary; if you do, bring water and use an umbrella for shade."
+    )
+    assert "There isn't enough rain-forecast information right now, so check the latest forecast before heading out." in text
+    assert check_payo(text, facts)
+
+
+
+def test_english_ok_heat_and_high_departure_rain_match_approved_case_02_wording():
+    facts = _facts("OK", "english", "high")
+    facts["leave_time"] = "17:00"
+    facts["rain_chance_at_leave_percent"] = 70
+    text = backup_payo(facts, "english")
+    assert text == (
+        "The heat should be manageable today. "
+        "Rain is likely when you leave at 5 PM, so bring an umbrella or raincoat."
+    )
+    assert check_payo(text, facts)
+
+
+def test_english_case_02_approved_wording_is_preserved():
+    facts = _facts("OK", "english", "high")
+    facts["leave_time"] = "17:00"
+    facts["rain_chance_at_leave_percent"] = 70
+    text = backup_payo(facts, "english")
+    assert text == (
+        "The heat should be manageable today. "
+        "Rain is likely when you leave at 5 PM, so bring an umbrella or raincoat."
+    )
+    assert check_payo(text, facts)
+
+def test_backup_describes_departure_high_return_lower_in_both_languages():
+    facts = _facts("OK", "taglish", "low")
+    facts["leave_time"] = "07:00"
+    facts["rain_chance_at_leave_percent"] = 80
+    facts["return_time"] = "17:00"
+    facts["rain_chance_at_return_percent"] = 20
+    facts["rain_chance_by_hour"] = [
+        {"time": "2026-11-16T07:00:00+08:00", "chance_percent": 80},
+        {"time": "2026-11-16T17:00:00+08:00", "chance_percent": 20},
+    ]
+    taglish = backup_payo(facts, "taglish")
+    assert "alis mo ng 7 AM" in taglish
+    assert "uwian mo ng 5 PM" in taglish
+    assert check_payo(taglish, facts)
+
+    english_facts = dict(facts, language="english")
+    english = backup_payo(english_facts, "english")
+    assert "when you leave at 7 AM" in english
+    assert "5 PM trip home" in english
+    assert "Based on the heat level" not in english
+    assert check_payo(english, english_facts)
+
+
+def test_hourly_rain_increase_uses_first_high_time_without_inventing_activity():
+    facts = _facts("OK", "english", "low")
+    facts["rain_chance_by_hour"] = [
+        {"time": "2026-11-16T08:00:00+08:00", "chance_percent": 10},
+        {"time": "2026-11-16T12:00:00+08:00", "chance_percent": 25},
+        {"time": "2026-11-16T16:00:00+08:00", "chance_percent": 65},
+    ]
+    text = backup_payo(facts, "english")
+    assert "rise to a high chance around 4 PM" in text
+    assert "laundry" not in text.lower()
+    assert "farm" not in text.lower()
+    assert check_payo(text, facts)
+
+
+def test_ai_provider_error_details_are_logged_safely(caplog):
+    from app.ai.payo import make_payo
+
+    class MissingModel:
+        def invoke(self, messages):
+            raise RuntimeError(
+                "404 NotFoundResponseError: model unavailable; "
+                "Bearer sk-or-v1-THIS-MUST-NOT-LEAK"
+            )
+
+    facts = _facts("OK", "english", "high")
+    result = make_payo(facts, model=MissingModel())
+
+    assert result["message_source"] == "backup"
+    assert "NotFoundResponseError" in caplog.text or "model unavailable" in caplog.text
+    assert "baidu/ernie-5.5-flash-preview:free" in caplog.text
+    assert "[REDACTED]" in caplog.text
+    assert "THIS-MUST-NOT-LEAK" not in caplog.text
+
+
+
+def test_backup_messages_pass_fact_check_for_all_ten_samples_in_both_languages():
+    from scripts.run_payo_results_w2 import load_sample_cases
+
+    cases = load_sample_cases(SAMPLES_FILE)
+    assert len(cases) == 10
+
+    for case in cases:
+        for lang in ("taglish", "english"):
+            facts = dict(case.facts)
+            facts["language"] = lang
+            text = backup_payo(facts, lang)
+            assert 2 <= _sentence_count(text) < 3, (case.number, lang, text)
+            assert check_payo(text, facts), (
+                case.number,
+                lang,
+                get_payo_check_issues(text, facts),
+                text,
+            )

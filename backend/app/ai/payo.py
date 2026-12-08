@@ -226,6 +226,38 @@ def _sentence_count(text: str) -> int:
     """Count sentence-ending punctuation, tolerating punctuation before quotes."""
     return len(re.findall(r"[.!?]+(?:[\"'’”)]*)?(?=\s|$)", text.strip()))
 
+def _safe_error_detail(exc: BaseException, limit: int = 500) -> str:
+    """Return useful error details without exposing credentials."""
+    detail = str(exc).strip()
+
+    if not detail:
+        detail = "Provider returned no diagnostic message"
+
+    # Redact bearer tokens.
+    detail = re.sub(
+        r"(?i)\bBearer\s+\S+",
+        "Bearer [REDACTED]",
+        detail,
+    )
+
+    # Redact OpenRouter API keys.
+    detail = re.sub(
+        r"\bsk-or-v1-[A-Za-z0-9_-]+\b",
+        "[REDACTED_API_KEY]",
+        detail,
+    )
+
+    # Redact environment-variable values.
+    detail = re.sub(
+        r"(?i)(OPENROUTER_API_KEY\s*[:=]\s*)[^\s,;]+",
+        r"\1[REDACTED]",
+        detail,
+    )
+
+    detail = re.sub(r"\s+", " ", detail)
+
+    return detail[:limit]
+
 
 def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str, str]:
     """Generate payo with AI, falling back to local phrase-based advice.
@@ -294,19 +326,25 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
         return {"payo": payo, "message_source": "ai"}
 
     except Exception as exc:
-        # Deliberately do not expose provider error text or credentials to the
-        # user-facing response. The deterministic local fallback needs no AI,
-        # API key, prompt file, or network connection.
+        # Sanitize provider details before writing them to application logs.
+        detail = _safe_error_detail(exc)
+        logger = logging.getLogger(__name__)
+
         if isinstance(exc, PayoGenerationError):
-            logging.getLogger(__name__).warning(
-                "AI payo generation failed validation (%s); using local backup.",
-                str(exc),
+            logger.warning(
+                "AI payo generation failed validation for model %s (%s): %s; using local backup.",
+                MODEL_NAME,
+                type(exc).__name__,
+                detail,
             )
         else:
-            logging.getLogger(__name__).warning(
-                "AI payo generation failed (%s); using local backup.",
+            logger.warning(
+                "AI payo generation failed for model %s (%s): %s; using local backup.",
+                MODEL_NAME,
                 type(exc).__name__,
+                detail,
             )
+
         return {
             "payo": backup_payo(facts, str(facts["language"])),
             "message_source": "backup",
