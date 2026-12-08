@@ -32,14 +32,17 @@ The application may provide these contract fields:
 - rain_chance_by_hour: hourly time and chance_percent entries
 - leave_time
 - rain_chance_at_leave_percent
+- rainy_at_leave
 - return_time
 - rain_chance_at_return_percent
+- rainy_at_return
 - heat_level: "OK", "Mag-ingat", or "Delikado"
 
 Treat the supplied values as the complete source of forecast facts for this response.
 
 - Use a departure or return time only when it is supplied.
 - When describing rain at departure or return, use the probability associated with that exact time. Do not swap, approximate, or calculate a different value.
+- A `rainy_at_leave` or `rainy_at_return` flag is true when its supplied rain chance is at least 60%; a null flag means that chance is unavailable.
 - Use hourly entries only for the times and trends they actually support.
 - A null travel time or probability means that information is unavailable. Do not fill it in.
 - An empty rain_chance_by_hour array means hourly rain data is unavailable. It does not mean the chance of rain is zero.
