@@ -4,21 +4,21 @@ import {
   ChatBubbleOvalLeftEllipsisIcon,
   ChevronUpIcon,
 } from '@heroicons/react/24/outline';
-import { AdlawProvider, useAdlaw } from './context/AdlawContext';
-import { TopChrome } from './components/TopChrome';
-import { BottomNav } from './components/BottomNav';
-import { AdlawLogo } from './components/AdlawLogo';
-import { AvatarMenuModal } from './components/AvatarMenuModal';
-import { SettingsModal } from './components/SettingsModal';
-import { AdlawChatDrawer } from './components/AdlawChatDrawer';
-import { PlannerFormModal } from './components/PlannerFormModal';
-import { CityForecastModal } from './components/CityForecastModal';
-import { NewsArticleModal } from './components/NewsArticleModal';
-import { DashboardView } from './views/DashboardView';
-import { CityPickerView } from './views/CityPickerView';
-import { PlannerView } from './views/PlannerView';
-import { KlimaView } from './views/KlimaView';
-import { NewsView } from './views/NewsView';
+import { AdlawProvider, useAdlaw } from '../context/AdlawContext';
+import { TopChrome } from '../components/TopChrome';
+import { BottomNav } from '../components/BottomNav';
+import { AdlawLogo } from '../components/AdlawLogo';
+import { AvatarMenuModal } from '../components/AvatarMenuModal';
+import { SettingsModal } from '../components/SettingsModal';
+import { AdlawChatDrawer } from '../components/AdlawChatDrawer';
+import { PlannerFormModal } from '../components/PlannerFormModal';
+import { CityForecastModal } from '../components/CityForecastModal';
+import { NewsArticleModal } from '../components/NewsArticleModal';
+import { DashboardView } from '../views/DashboardView';
+import { CityPickerView } from '../views/CityPickerView';
+import { PlannerView } from '../views/PlannerView';
+import { KlimaView } from '../views/KlimaView';
+import { NewsView } from '../views/NewsView';
 
 const PULL_THRESHOLD = 72;
 
