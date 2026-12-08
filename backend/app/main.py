@@ -3,7 +3,8 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+import re
+from typing import Any, Dict, List, Literal, Optional, Union
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
@@ -127,6 +128,31 @@ class ForecastResponse(BaseModel):
     days: List[ForecastDay] = Field(..., description="7-day summarized forecast entries")
 
 
+class AdviceRainHour(BaseModel):
+    time: str = Field(..., description="Forecast time in the city's local timezone")
+    chance_percent: Union[int, float] = Field(..., ge=0, le=100)
+
+
+class AdviceFacts(BaseModel):
+    city: str
+    date: str
+    language: Literal["taglish", "english"]
+    rain_chance_by_hour: List[AdviceRainHour]
+    leave_time: Optional[str]
+    rain_chance_at_leave_percent: Optional[Union[int, float]]
+    rainy_at_leave: Optional[bool]
+    return_time: Optional[str]
+    rain_chance_at_return_percent: Optional[Union[int, float]]
+    rainy_at_return: Optional[bool]
+    heat_level: Optional[str]
+
+
+class AdviceResponse(BaseModel):
+    payo: str
+    message_source: Literal["ai", "backup"]
+    facts: AdviceFacts
+
+
 class ErrorResponse(BaseModel):
     detail: str = Field(
         ...,
@@ -248,6 +274,110 @@ def get_forecast(
 
     try:
         return forecast_service.build_seven_day_forecast(city)
+    except CityNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except (
+        httpx.HTTPError,
+        ForecastUnavailableError,
+        ValueError,
+        OSError,
+    ) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to retrieve forecast for '{city}': {str(exc)}",
+        )
+
+
+def _validate_advice_time(value: str | None, parameter: str) -> None:
+    if value is not None and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Query parameter '{parameter}' must be a valid 24-hour time "
+                "in HH:mm format (for example, 07:00)."
+            ),
+        )
+
+
+def _format_advice_time(value: str) -> str:
+    return datetime.strptime(value, "%H:%M").strftime("%I:%M %p").lstrip("0")
+
+
+def _backup_payo(facts: dict[str, Any]) -> str:
+    is_taglish = facts["language"] == "taglish"
+    travel_points = []
+    for label, time_key, chance_key in (
+        ("alis", "leave_time", "rain_chance_at_leave_percent"),
+        ("uwian", "return_time", "rain_chance_at_return_percent"),
+    ):
+        travel_time = facts[time_key]
+        chance = facts[chance_key]
+        if travel_time is None or chance is None:
+            continue
+        formatted_time = _format_advice_time(travel_time)
+        if is_taglish:
+            travel_points.append(
+                f"{chance}% ang chance ng ulan sa {label} mo ng {formatted_time}"
+            )
+        else:
+            name = "departure" if label == "alis" else "return"
+            travel_points.append(
+                f"rain chance is {chance}% at your {formatted_time} {name}"
+            )
+
+    if not travel_points:
+        if is_taglish:
+            return "I-check ang hourly forecast bago bumiyahe. Magdala ng payong kung kailangan."
+        return "Check the hourly forecast before you travel. Bring an umbrella if needed."
+
+    statement = "; ".join(travel_points) + "."
+    should_bring_umbrella = facts["rainy_at_leave"] is True or facts["rainy_at_return"] is True
+    if is_taglish:
+        suggestion = "Magdala ka ng payong sa biyahe." if should_bring_umbrella else "I-check ulit ang forecast bago bumiyahe."
+    else:
+        suggestion = "Bring an umbrella for your trip." if should_bring_umbrella else "Check the forecast again before you travel."
+    return f"{statement} {suggestion}"
+
+
+@app.get(
+    "/payo",
+    response_model=AdviceResponse,
+    responses={
+        404: {"model": ErrorResponse, "description": "City not found"},
+        422: {"model": ErrorResponse, "description": "Invalid time or query parameter"},
+        502: {"model": ErrorResponse, "description": "Forecast service unavailable"},
+    },
+    tags=["Advice"],
+)
+def get_payo(
+    city: str = Query(..., min_length=1, description="City ID or name (e.g. 'manila')"),
+    leave_time: Optional[str] = Query(None, alias="leave", description="Departure time in 24-hour HH:mm format"),
+    return_time: Optional[str] = Query(None, alias="return", description="Return time in 24-hour HH:mm format"),
+    language: str = Query("taglish", alias="lang", description="Advice language: taglish or english"),
+):
+    """Return weather advice and the forecast facts used to generate it."""
+    if not city.strip():
+        raise HTTPException(status_code=422, detail="Query parameter 'city' must not be blank.")
+    _validate_advice_time(leave_time, "leave")
+    _validate_advice_time(return_time, "return")
+    if language not in {"taglish", "english"}:
+        raise HTTPException(
+            status_code=422,
+            detail="Query parameter 'lang' must be 'taglish' or 'english'.",
+        )
+
+    try:
+        facts = forecast_service.build_advice_facts(
+            city,
+            language,
+            leave_time=leave_time,
+            return_time=return_time,
+        )
+        return {
+            "payo": _backup_payo(facts),
+            "message_source": "backup",
+            "facts": facts,
+        }
     except CityNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except (
