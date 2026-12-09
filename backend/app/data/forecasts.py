@@ -2,7 +2,7 @@
 import argparse
 import math
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -441,6 +441,170 @@ def save_forecasts(rows: list[tuple]) -> int:
     finally:
         connection.close()
 
+# ============================================================
+# DATABASE FORECAST RETRIEVAL
+# ============================================================
+
+def get_saved_forecast(city_id: str) -> dict[str, Any] | None:
+    """Retrieve the latest saved forecast batch for a city."""
+
+    connection = get_db_connection()
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT
+                    forecast_time,
+                    temperature,
+                    feels_like,
+                    rain_chance,
+                    weather_code,
+                    fetched_at
+                FROM forecasts
+                WHERE city_id = %s
+                  AND fetched_at = (
+                      SELECT MAX(fetched_at)
+                      FROM forecasts
+                      WHERE city_id = %s
+                  )
+                ORDER BY forecast_time ASC;
+                """,
+                (city_id, city_id),
+            )
+
+            rows = cursor.fetchall()
+
+            if not rows:
+                return None
+
+            fetched_at = rows[0][5]
+
+            # Ensure database timestamps are timezone-aware UTC.
+            if fetched_at.tzinfo is None:
+                fetched_at = fetched_at.replace(
+                    tzinfo=timezone.utc
+                )
+            else:
+                fetched_at = fetched_at.astimezone(timezone.utc)
+
+            return {
+                "city_id": city_id,
+                "hourly": {
+                    "time": [
+                        row[0].isoformat() for row in rows
+                    ],
+                    "temperature_2m": [
+                        float(row[1]) for row in rows
+                    ],
+                    "apparent_temperature": [
+                        float(row[2]) for row in rows
+                    ],
+                    "precipitation_probability": [
+                        int(row[3]) for row in rows
+                    ],
+                    "weather_code": [
+                        int(row[4]) for row in rows
+                    ],
+                },
+                "fetched_at": fetched_at,
+            }
+
+    finally:
+        connection.close()
+
+# ============================================================
+# FORECAST FRESHNESS RULE
+# ============================================================
+
+def get_forecast(city_id: str) -> dict[str, Any]:
+    """
+    Return a fresh saved forecast or refresh outdated data.
+
+    If Open-Meteo fails, return previously saved data
+    with stale=True.
+    """
+
+    # Step 1: Verify that the city exists.
+    city = get_city_by_id(city_id)
+
+    if city is None:
+        raise ValueError(
+            f"City with ID '{city_id}' was not found."
+        )
+
+    # Step 2: Retrieve the latest saved forecast.
+    saved_forecast = get_saved_forecast(city_id)
+
+    # Step 3: Check whether saved data is less than one hour old.
+    if saved_forecast is not None:
+        now = datetime.now(timezone.utc)
+
+        age = now - saved_forecast["fetched_at"]
+
+        if age < timedelta(hours=1):
+            return {
+                "city_id": city_id,
+                "city_name": city["name"],
+                "hourly": saved_forecast["hourly"],
+                "fetched_at": saved_forecast["fetched_at"].isoformat(),
+                "stale": False,
+            }
+
+    # Step 4: Refresh outdated or missing forecasts.
+    try:
+        refresh_city(city_id)
+
+    except (httpx.HTTPError, ValueError) as error:
+
+        # Step 5: Return saved data if Open-Meteo fails.
+        if saved_forecast is not None:
+            return {
+                "city_id": city_id,
+                "city_name": city["name"],
+                "hourly": saved_forecast["hourly"],
+                "fetched_at": saved_forecast["fetched_at"].isoformat(),
+                "stale": True,
+            }
+
+        raise RuntimeError(
+            f"Unable to retrieve forecast for '{city_id}' "
+            "and no saved forecast is available."
+        ) from error
+
+    # Step 6: Retrieve the newly refreshed database records.
+    refreshed_forecast = get_saved_forecast(city_id)
+
+    if (
+        refreshed_forecast is not None
+        and (
+            saved_forecast is None
+            or refreshed_forecast["fetched_at"]
+            > saved_forecast["fetched_at"]
+        )
+    ):
+        return {
+            "city_id": city_id,
+            "city_name": city["name"],
+            "hourly": refreshed_forecast["hourly"],
+            "fetched_at": refreshed_forecast["fetched_at"].isoformat(),
+            "stale": False,
+        }
+
+    # A refresh that saved no new valid records cannot be
+    # treated as fresh data.
+    if saved_forecast is not None:
+        return {
+            "city_id": city_id,
+            "city_name": city["name"],
+            "hourly": saved_forecast["hourly"],
+            "fetched_at": saved_forecast["fetched_at"].isoformat(),
+            "stale": True,
+        }
+
+    raise RuntimeError(
+        f"No forecast records are available for '{city_id}'."
+    )
 
 # ============================================================
 # MAIN CITY REFRESH FUNCTION
