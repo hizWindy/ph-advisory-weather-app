@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from ai.advice import make_payo
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
+from app.rules import is_rainy
 
 # Load environment variables from .env if present
 load_dotenv()
@@ -270,20 +272,33 @@ def _normalize_language(lang: Optional[str]) -> str:
 
 
 def _parse_optional_time(value: Optional[str]) -> Optional[str]:
-    if not value:
+    if value is None:
         return None
     text = value.strip()
-    if len(text) >= 16 and "T" in text:
-        text = text.split("T", 1)[1][:5]
-    if len(text) >= 10 and "-" in text[:10]:
-        text = text.split("T", 1)[1][:5] if "T" in text else text[-5:]
-    try:
-        hour, minute = (int(part) for part in text.split(":", 1))
-        if 0 <= hour <= 23 and 0 <= minute <= 59:
-            return f"{hour:02d}:{minute:02d}"
-    except (TypeError, ValueError):
+    if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", text):
+        return text
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        try:
+            datetime.fromisoformat(text)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
+            ) from exc
         return None
-    return None
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
+        ) from exc
+    if "T" not in text and " " not in text:
+        raise HTTPException(
+            status_code=422,
+            detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
+        )
+    return parsed.strftime("%H:%M")
 
 
 def _hour_value(hourly: dict[str, Any], date: str, time: str, key: str) -> Any:
@@ -416,8 +431,10 @@ def get_payo(
         "rain_chance_by_hour": rain_items,
         "leave_time": leave_time,
         "rain_chance_at_leave_percent": leave_rain,
+        "is_rainy_at_leave": is_rainy(leave_rain) if leave_rain is not None else None,
         "return_time": return_time,
         "rain_chance_at_return_percent": return_rain,
+        "is_rainy_at_return": is_rainy(return_rain) if return_rain is not None else None,
         "heat_level": heat_level,
     }
 
