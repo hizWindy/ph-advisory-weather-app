@@ -1,0 +1,43 @@
+{
+  "name": "ADLAW — Panahon at Payo",
+  "short_name": "ADLAW",
+  "description": "Payo Adlaw, Kasama mo sa bawat sikat ng araw. Philippine weather forecast, commute rain planner, and climate monitor.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#CAE7DF",
+  "background_color": "#CAE7DF",
+  "lang": "tl-PH",
+  "icons": [
+    {
+      "src": "/icons/icon-48.svg",
+      "sizes": "48x48",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-monochrome.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "monochrome"
+    }
+  ]
+}
