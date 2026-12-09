@@ -311,4 +311,10 @@ def test_payo_english_no_key_returns_backup(monkeypatch):
     data = response.json()
     assert data["source"] == "backup"
     assert data["facts"]["language"] == "english"
+    assert data["facts"]["leave_time"] is None
+    assert data["facts"]["rain_chance_at_leave_percent"] is None
+    assert data["facts"]["is_rainy_at_leave"] is None
+    assert data["facts"]["return_time"] is None
+    assert data["facts"]["rain_chance_at_return_percent"] is None
+    assert data["facts"]["is_rainy_at_return"] is None
 
