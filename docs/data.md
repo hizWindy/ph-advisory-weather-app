@@ -256,3 +256,257 @@ https://open-meteo.com/en/docs
 WMO Weather Interpretation Codes:
 
 https://open-meteo.com/en/docs#weathervariables
+
+
+## Local PostgreSQL Setup Using Docker Compose
+
+### Prerequisites
+
+Before starting, make sure you have:
+
+- Docker Desktop installed and running.
+- Docker Compose available.
+- The project cloned locally.
+- pgAdmin 4 installed (if you want to manage the database through a graphical interface).
+
+### 1. Configure Environment Variables
+
+Copy the example environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and update the database credentials for your local environment.
+
+The required environment variables are:
+
+- `POSTGRES_DB`
+- `POSTGRES_USER`
+- `POSTGRES_PASSWORD`
+
+Do not commit the local `.env` file to GitHub.
+
+**Note:** PostgreSQL uses these environment variables when initializing a new database. If the Docker volume already exists, changing the values in `.env` will not automatically update the existing database credentials.
+
+### 2. Start PostgreSQL
+
+From the repository root, run:
+
+```bash
+docker compose up -d
+```
+
+This starts the PostgreSQL 16 container in detached mode.
+
+### 3. Verify the Database
+
+Check the container status:
+
+```bash
+docker compose ps
+```
+
+Wait until the PostgreSQL container reports `Up (healthy)`.
+
+Check the PostgreSQL logs:
+
+```bash
+docker compose logs db
+```
+
+Verify that PostgreSQL is accepting connections:
+
+```bash
+docker compose exec db sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+A successful connection check should return a message indicating that PostgreSQL is accepting connections.
+
+### 4. Connect Using pgAdmin
+
+Open pgAdmin and register a new server.
+
+**General tab:**
+
+- Name: PH Advisory Weather Local
+
+**Connection tab:**
+
+- Host name/address: `127.0.0.1`
+- Port: `5433`
+- Maintenance database: Value of `POSTGRES_DB` in `.env`
+- Username: Value of `POSTGRES_USER` in `.env`
+- Password: Value of `POSTGRES_PASSWORD` in `.env`
+
+Enable Save password if desired, then click Save.
+
+**Note:** The host port is `5433` because Docker maps host port `5433` to PostgreSQL's internal container port `5432`.
+
+You should now be able to connect to the PostgreSQL database through pgAdmin.
+
+### 5. Verify Database Persistence
+
+The PostgreSQL database uses a named Docker volume to preserve data when the container is stopped or removed.
+
+To verify persistence:
+
+1. Create a test table and insert a sample record using pgAdmin.
+2. Stop the PostgreSQL container:
+
+```bash
+docker compose down
+```
+
+3. Start PostgreSQL again:
+
+```bash
+docker compose up -d
+```
+
+4. Reconnect to the database through pgAdmin.
+5. Query the test table to verify that the previously inserted record still exists.
+
+The data should remain available after restarting the container.
+
+### 6. Stop PostgreSQL
+
+To stop the PostgreSQL container:
+
+```bash
+docker compose down
+```
+
+The named volume preserves the database data when the container is removed.
+
+To remove the database volume and its stored data:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** Only use the second command when you intentionally want to delete the local database data. This operation permanently removes the data stored in the Docker volume.
+
+
+## Refreshing Forecasts for All Cities
+
+The application supports refreshing weather forecasts for all registered cities using a single Python command.
+
+### Manual Execution
+
+Run the following command from the `backend` directory:
+
+```bash
+python -m app.data.refresh_all
+```
+
+### What the Command Does
+
+- Retrieves all registered cities from the PostgreSQL database.
+- Refreshes each city's forecast sequentially.
+- Pauses one second between city refreshes.
+- Reports updated, skipped, and failed cities.
+- Continues processing even when an individual city fails.
+- Prints a final summary after processing all cities.
+
+### Optional: Hourly Automatic Scheduling
+
+The refresh command can optionally be scheduled to run every hour using Windows Task Scheduler. Automatic scheduling is not required; the command can also be executed manually.
+
+#### Windows Task Scheduler Setup
+
+1. Open **Windows Task Scheduler**.
+2. Select **Create Task**.
+3. Under the Triggers tab, click **New**.
+4. Set the task to repeat every **1 hour**.
+5. Under the Actions tab, click **New**.
+6. Select **Start a program**.
+7. Configure the following:
+
+   - **Program/script:** Your Python interpreter path.
+   - **Add arguments:** `-m app.data.refresh_all`
+   - **Start in:** Absolute path to your project's `backend` directory.
+
+8. Click **OK** to save the action.
+9. Save the task.
+
+Make sure the scheduled task has access to the required environment variables, database connection, and API configuration.
+
+**Note:** Hourly scheduling is optional. The refresh command must also work when executed manually without Windows Task Scheduler or Cron.
+
+## Forecast Data Health Report
+
+The application provides a data health report to inspect the quality and freshness of saved weather forecast records for all registered cities.
+
+### Running the Report
+
+Run the following command from the `backend` directory:
+
+```bash
+python -m app.data.report
+```
+
+### What the Report Checks
+
+The report retrieves registered cities and their saved forecast records from PostgreSQL.
+
+It provides the following information for every city:
+
+| Check | Description |
+|---|---|
+| Hours saved | Total number of forecast records currently saved for the city |
+| Newest `fetched_at` | Most recent timestamp indicating when forecast data was retrieved |
+| Missing forecast hours | Detects missing or unexpected hourly intervals between saved forecast timestamps |
+| Odd values | Identifies suspicious temperature, feels-like temperature, precipitation probability, and weather code values |
+| Data freshness | Identifies whether the latest forecast retrieval is outdated |
+
+### Data Freshness Rule
+
+The report uses the existing one-hour forecast freshness threshold.
+
+- **HEALTHY** – Forecast data is less than one hour old, with no detected gaps or suspicious values.
+- **OLD DATA** – The newest `fetched_at` is at least one hour old or is unavailable.
+- **CHECK DATA** – The forecast data is recent, but missing hourly intervals or suspicious values were detected.
+- **NO DATA** – No forecast records are available for the registered city.
+
+### Forecast Validation
+
+The report checks the following conditions:
+
+- Temperature and feels-like temperature are within the configured sanity range of -90°C to 65°C.
+- Rain probability is between 0 and 100.
+- Weather codes belong to the supported WMO weather interpretation codes.
+- Forecast timestamps have consecutive hourly intervals.
+
+### Report Summary
+
+After checking all registered cities, the terminal displays a summary containing:
+
+- Total cities checked.
+- Number of healthy cities.
+- Number of cities with old data.
+- Number of cities with data issues.
+- Number of cities without forecast records.
+
+### Important Notes
+
+- The report is read-only and does not modify existing forecast records.
+- All saved forecast records are counted, including records from previous fetch batches.
+- The newest `fetched_at` is used to determine data freshness.
+- Missing intervals are checked between available forecast timestamps.
+- The report does not automatically refresh outdated forecasts.
+- The existing forecast refresh command can be executed separately when updated forecast data is needed.
+
+### Testing
+
+Run the report unit tests:
+
+```bash
+python -m pytest tests/test_report.py -v
+```
+
+Run the complete backend test suite:
+
+```bash
+python -m pytest
+```
