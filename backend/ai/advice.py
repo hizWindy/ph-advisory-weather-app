@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import importlib
+import logging
 import os
 from pathlib import Path
 from typing import Any, Mapping
 
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts.md"
+logger = logging.getLogger(__name__)
 
 
 def _backup_payo(facts: Mapping[str, Any]) -> str:
@@ -86,6 +88,7 @@ def make_payo(facts: dict[str, Any]) -> dict[str, Any]:
 
     api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
     if not api_key:
+        logger.warning("OPENROUTER_API_KEY is not configured; using local payo backup.")
         return {"payo": _backup_payo(facts), "message_source": "backup"}
 
     try:
@@ -93,7 +96,11 @@ def make_payo(facts: dict[str, Any]) -> dict[str, Any]:
         HumanMessage = getattr(messages_module, "HumanMessage")
         SystemMessage = getattr(messages_module, "SystemMessage")
         ChatOpenRouter = getattr(importlib.import_module("langchain_openrouter"), "ChatOpenRouter")
-    except (ImportError, RuntimeError):
+    except (ImportError, RuntimeError) as error:
+        logger.warning(
+            "AI payo integration is unavailable (%s); using local backup.",
+            type(error).__name__,
+        )
         return {"payo": _backup_payo(facts), "message_source": "backup"}
 
     model_ids = os.getenv("OPENROUTER_MODELS", "").strip()
@@ -102,6 +109,7 @@ def make_payo(facts: dict[str, Any]) -> dict[str, Any]:
         "openai/gpt-oss-20b:free",
     ).strip()
     if not model_id:
+        logger.warning("AI payo model is not configured; using local backup.")
         return {"payo": _backup_payo(facts), "message_source": "backup"}
 
     try:
@@ -111,7 +119,7 @@ def make_payo(facts: dict[str, Any]) -> dict[str, Any]:
             api_key=api_key,
             temperature=0.2,
             max_tokens=1024,
-            timeout=30_000,
+            timeout=10_000,
         )
         language = "Taglish" if facts.get("language") in {"taglish", "fil"} else "English"
         user_message = (
@@ -126,5 +134,9 @@ def make_payo(facts: dict[str, Any]) -> dict[str, Any]:
         if not text:
             raise ValueError("Empty AI response")
         return {"payo": text, "message_source": "ai"}
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "AI payo generation failed (%s); using local backup.",
+            type(error).__name__,
+        )
         return {"payo": _backup_payo(facts), "message_source": "backup"}

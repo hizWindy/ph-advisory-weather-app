@@ -1,5 +1,7 @@
 import json
+import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +28,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
+logger = logging.getLogger(__name__)
 
 # FastAPI application initialization
 app = FastAPI(
@@ -186,9 +189,10 @@ def get_cities():
 
         return {"cities": cities_data}
     except Exception as exc:
+        logger.error("Failed to read city catalog (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Error reading cities data: {str(exc)}",
+            detail="Error reading cities data.",
         )
 
 
@@ -221,9 +225,10 @@ def get_city_by_id(city_id: str):
     except HTTPException:
         raise
     except Exception as exc:
+        logger.error("Failed to read city details (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Error reading city data: {str(exc)}",
+            detail="Error reading city data.",
         )
 
 
@@ -232,7 +237,7 @@ def get_city_by_id(city_id: str):
     response_model=ForecastResponse,
     responses={
         404: {"model": ErrorResponse, "description": "City not found"},
-        502: {"model": ErrorResponse, "description": "Forecast service unavailable"},
+        503: {"model": ErrorResponse, "description": "Forecast service unavailable"},
     },
     tags=["Forecast"],
 )
@@ -252,38 +257,57 @@ def get_forecast(
         return forecast_service.build_seven_day_forecast(city)
     except CityNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    except (
-        httpx.HTTPError,
-        ForecastUnavailableError,
-        ValueError,
-        OSError,
-    ) as exc:
+    except (httpx.HTTPError, ForecastUnavailableError, ValueError, OSError) as exc:
+        logger.error(
+            "Forecast unavailable for city %s (%s).",
+            city,
+            type(exc).__name__,
+        )
         raise HTTPException(
-            status_code=502,
-            detail=f"Unable to retrieve forecast for '{city}': {str(exc)}",
+            status_code=503,
+            detail="Forecast service is unavailable and no saved forecast is available.",
         )
 
 
 def _normalize_language(lang: Optional[str]) -> str:
     value = (lang or "fil").strip().lower()
-    return "english" if value in {"en", "eng", "english"} else "taglish"
+    if value in {"fil", "tl", "taglish"}:
+        return "taglish"
+    if value in {"en", "eng", "english"}:
+        return "english"
+    raise HTTPException(status_code=422, detail="Unsupported language.")
 
 
 def _parse_optional_time(value: Optional[str]) -> Optional[str]:
     if not value:
         return None
     text = value.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Time values must not be blank.")
     if len(text) >= 16 and "T" in text:
-        text = text.split("T", 1)[1][:5]
-    if len(text) >= 10 and "-" in text[:10]:
-        text = text.split("T", 1)[1][:5] if "T" in text else text[-5:]
+        try:
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
+            ) from exc
+        text = parsed.strftime("%H:%M")
+    elif not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", text):
+        raise HTTPException(
+            status_code=422,
+            detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
+        )
     try:
         hour, minute = (int(part) for part in text.split(":", 1))
         if 0 <= hour <= 23 and 0 <= minute <= 59:
             return f"{hour:02d}:{minute:02d}"
     except (TypeError, ValueError):
-        return None
-    return None
+        pass
+    raise HTTPException(
+        status_code=422,
+        detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
+    )
 
 
 def _hour_value(hourly: dict[str, Any], date: str, time: str, key: str) -> Any:
@@ -327,19 +351,7 @@ def _resolve_city(city_id: str) -> dict[str, Any]:
 
 
 def _get_hourly_forecast(city: dict[str, Any]) -> dict[str, Any]:
-    response = httpx.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": city["latitude"],
-            "longitude": city["longitude"],
-            "hourly": "temperature_2m,apparent_temperature,precipitation_probability",
-            "forecast_days": 7,
-            "timezone": city.get("timezone", "Asia/Manila"),
-        },
-        timeout=20.0,
-    )
-    response.raise_for_status()
-    data = response.json()
+    data = forecast_service.get_forecast(city)
     hourly = data.get("hourly") if isinstance(data, dict) else None
     if not isinstance(hourly, dict):
         raise ValueError("Forecast response did not contain hourly data.")
@@ -348,7 +360,7 @@ def _get_hourly_forecast(city: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/payo", tags=["Advisory"])
 def get_payo(
-    city: str,
+    city: str = Query(..., min_length=1),
     lang: Optional[str] = "fil",
     leave: Optional[str] = None,
     return_: Optional[str] = Query(None, alias="return"),
@@ -358,21 +370,36 @@ def get_payo(
 
     `leave` and `return` accept an HH:mm time (or an ISO datetime from Week 3 clients).
     """
+    if not city.strip():
+        raise HTTPException(status_code=422, detail="Query parameter 'city' must not be blank.")
     city_info = _resolve_city(city)
     language = _normalize_language(lang)
     leave_time = _parse_optional_time(leave)
     return_time = _parse_optional_time(return_)
 
     date = datetime.now(ZoneInfo("Asia/Manila")).strftime("%Y-%m-%d")
-    if leave and len(leave.strip()) >= 10 and "-" in leave.strip()[:10]:
-        date = leave.strip()[:10]
-    elif return_ and len(return_.strip()) >= 10 and "-" in return_.strip()[:10]:
-        date = return_.strip()[:10]
+    for time_value in (leave, return_):
+        if time_value and "T" in time_value:
+            date = datetime.fromisoformat(
+                time_value.strip().replace("Z", "+00:00")
+            ).strftime("%Y-%m-%d")
+            break
 
     hourly: dict[str, Any] = {}
     try:
         hourly = _get_hourly_forecast(city_info)
-    except Exception:
+    except (
+        ForecastUnavailableError,
+        httpx.HTTPError,
+        OSError,
+        RuntimeError,
+        ValueError,
+    ) as exc:
+        logger.warning(
+            "Weather data unavailable while creating payo for city %s (%s); using backup facts.",
+            city_info["id"],
+            type(exc).__name__,
+        )
         hourly = {}
 
     rain_items = []
