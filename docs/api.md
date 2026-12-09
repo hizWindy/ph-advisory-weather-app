@@ -146,7 +146,9 @@ Returns a short payo together with the facts used to generate it.
 
 - `city` is required. Accepts a city id (for example `manila`) or city name.
 - `lang` accepts `fil`/`taglish` for Taglish or `en`/`english` for English. It defaults to Taglish.
-- `leave` and `return` are optional `HH:mm` times. ISO 8601 values are also accepted.
+- `leave` and `return` are optional valid `HH:mm` times or ISO 8601 date-times. ISO dates without a time remain accepted as date selectors.
+- When a travel time is supplied, `facts` includes its rain chance and rainy flag. The flag is `true` at 60% or higher, `false` below 60%, and `null` when the chance is unavailable.
+- Invalid time/date values return HTTP 422.
 - `source` is `ai` when the configured OpenRouter model succeeds, and `backup` when no key or internet/API/model service is available.
 - The endpoint never exposes an AI or weather-network error page. Weather and AI failures fall back to the backup payo.
 
@@ -161,8 +163,10 @@ Returns a short payo together with the facts used to generate it.
     "rain_chance_by_hour": [],
     "leave_time": "07:00",
     "rain_chance_at_leave_percent": null,
+    "is_rainy_at_leave": null,
     "return_time": "18:00",
     "rain_chance_at_return_percent": null,
+    "is_rainy_at_return": null,
     "heat_level": "OK"
   }
 }

@@ -33,8 +33,10 @@ def _facts(heat: str, lang: str, rain: str) -> dict:
     facts["language"] = lang
     facts["leave_time"] = None
     facts["rain_chance_at_leave_percent"] = None
+    facts["is_rainy_at_leave"] = None
     facts["return_time"] = None
     facts["rain_chance_at_return_percent"] = None
+    facts["is_rainy_at_return"] = None
 
     if rain == "high":
         facts["rain_chance_by_hour"] = [
@@ -105,8 +107,10 @@ def test_backup_uses_leave_and_return_context_and_formats_time():
     facts = _facts("OK", "taglish", "low")
     facts["leave_time"] = "07:00"
     facts["rain_chance_at_leave_percent"] = 15
+    facts["is_rainy_at_leave"] = False
     facts["return_time"] = "17:00"
     facts["rain_chance_at_return_percent"] = 75
+    facts["is_rainy_at_return"] = True
     facts["rain_chance_by_hour"] = [
         {"time": "2026-11-16T07:00:00+08:00", "chance_percent": 15},
         {"time": "2026-11-16T17:00:00+08:00", "chance_percent": 75},
@@ -239,6 +243,7 @@ def test_english_ok_heat_and_high_departure_rain_match_approved_case_02_wording(
     facts = _facts("OK", "english", "high")
     facts["leave_time"] = "17:00"
     facts["rain_chance_at_leave_percent"] = 70
+    facts["is_rainy_at_leave"] = True
     text = backup_payo(facts, "english")
     assert text == (
         "The heat should be manageable today. "
@@ -251,6 +256,7 @@ def test_english_case_02_approved_wording_is_preserved():
     facts = _facts("OK", "english", "high")
     facts["leave_time"] = "17:00"
     facts["rain_chance_at_leave_percent"] = 70
+    facts["is_rainy_at_leave"] = True
     text = backup_payo(facts, "english")
     assert text == (
         "The heat should be manageable today. "
@@ -262,8 +268,10 @@ def test_backup_describes_departure_high_return_lower_in_both_languages():
     facts = _facts("OK", "taglish", "low")
     facts["leave_time"] = "07:00"
     facts["rain_chance_at_leave_percent"] = 80
+    facts["is_rainy_at_leave"] = True
     facts["return_time"] = "17:00"
     facts["rain_chance_at_return_percent"] = 20
+    facts["is_rainy_at_return"] = False
     facts["rain_chance_by_hour"] = [
         {"time": "2026-11-16T07:00:00+08:00", "chance_percent": 80},
         {"time": "2026-11-16T17:00:00+08:00", "chance_percent": 20},

@@ -23,8 +23,10 @@ def facts():
         ],
         "leave_time": "17:00",
         "rain_chance_at_leave_percent": 70,
+        "is_rainy_at_leave": True,
         "return_time": "19:00",
         "rain_chance_at_return_percent": 30,
+        "is_rainy_at_return": False,
         "heat_level": "OK",
     }
 
