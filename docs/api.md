@@ -8,7 +8,7 @@ The web addresses the frontend calls on the backend. Locally the backend runs at
 | `GET /cities` | All supported cities | Built |
 | `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
 | `GET /forecast?city={city_id}` | 7-day forecast summary (`high`, `low`, `max_rain_chance`, `rainy_hours`, `heat_level`) and `stale` flag | Built |
-| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Planned (Week 2) |
+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Built |
 
 ## GET /health
 
@@ -140,27 +140,30 @@ An unknown city returns HTTP 404:
 
 ## GET /payo
 
-Planned for Week 2. `GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil`
+`GET /payo?city=manila&lang=fil&leave=07:00&return=18:00`
+
+Returns a short payo together with the facts used to generate it.
+
+- `city` is required. Accepts a city id (for example `manila`) or city name.
+- `lang` accepts `fil`/`taglish` for Taglish or `en`/`english` for English. It defaults to Taglish.
+- `leave` and `return` are optional `HH:mm` times. ISO 8601 values are also accepted.
+- `source` is `ai` when the configured OpenRouter model succeeds, and `backup` when no key or internet/API/model service is available.
+- The endpoint never exposes an AI or weather-network error page. Weather and AI failures fall back to the backup payo.
 
 ```json
 {
-  "city": "Manila",
-  "travel_window": {
-    "leave": "2026-11-15",
-    "return": "2026-11-18"
-  },
-  "language": "fil",
-  "summary": "Inaasahan ang maulap na kalangitan na may bahagyang pag-ulan sa ilang araw. Magdala ng payong.",
-  "recommendations": [
-    "Magdala ng payong o kapote dahil may tsansa ng pag-ulan sa hapon.",
-    "Ang temperatura ay aabot sa 32°C, kaya magsuot ng magagaang kasuotan.",
-    "Mabuti ang kondisyon para sa paglalakbay sa labas tuwing umaga."
-  ],
-  "weather_highlights": {
-    "max_temperature_avg": 31.8,
-    "min_temperature_avg": 25.2,
-    "dominant_weather_code": 2,
-    "rain_probability_peak": "35%"
+  "text": "Based sa heat level, mag-ingat sa init ngayon. Magdala ng tubig at humanap ng lilim.",
+  "source": "backup",
+  "facts": {
+    "city": "Manila",
+    "date": "2026-12-08",
+    "language": "taglish",
+    "rain_chance_by_hour": [],
+    "leave_time": "07:00",
+    "rain_chance_at_leave_percent": null,
+    "return_time": "18:00",
+    "rain_chance_at_return_percent": null,
+    "heat_level": "OK"
   }
 }
 ```
