@@ -10,6 +10,7 @@ import {
   buildAllCitiesCatalog,
   geocodePhilippineLocation,
 } from '../data/citiesWeather';
+import { getCities } from '../api';
 import {
   CityWeather,
   DayKey,
@@ -75,6 +76,8 @@ function loadPersisted(): Partial<PersistedState> {
 
 interface AdlawContextValue {
   cities: CityWeather[];
+  citiesLoading: boolean;
+  citiesError: string | null;
   activeCity: CityWeather;
   cityPickerSelected: CityWeather;
   klimaCity: CityWeather;
@@ -121,7 +124,70 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const initial = useMemo(() => loadPersisted(), []);
-  const baseCatalog = useMemo(() => buildAllCitiesCatalog(), []);
+  const fallbackCatalog = useMemo(() => buildAllCitiesCatalog(), []);
+
+  const [apiCities, setApiCities] = useState<CityWeather[]>([]);
+  const [citiesLoading, setCitiesLoading] = useState<boolean>(true);
+  const [citiesError, setCitiesError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchCities() {
+      setCitiesLoading(true);
+      setCitiesError(null);
+      try {
+        const rawCities = await getCities();
+        if (!active) return;
+
+        const byId = new Map(fallbackCatalog.map((c) => [c.id, c]));
+        const byName = new Map(
+          fallbackCatalog.map((c) => [c.name.toLowerCase(), c])
+        );
+
+        const mapped: CityWeather[] = rawCities.map((item: unknown) => {
+          const obj =
+            typeof item === 'object' && item !== null
+              ? (item as Record<string, unknown>)
+              : {};
+          const rawId =
+            typeof item === 'string'
+              ? item
+              : (obj.id ?? obj.slug ?? obj.name ?? '');
+          const rawName =
+            typeof item === 'string'
+              ? item
+              : (obj.name ?? obj.city ?? String(rawId));
+
+          const template =
+            byId.get(String(rawId)) ||
+            byName.get(String(rawName).toLowerCase()) ||
+            fallbackCatalog[0];
+
+          return {
+            ...template,
+            ...obj,
+            id: String(rawId),
+            name: String(rawName),
+          } as CityWeather;
+        });
+
+        setApiCities(mapped);
+      } catch {
+        if (active) {
+          setApiCities([]);
+          setCitiesError('Could not load cities. Please check your connection.');
+        }
+      } finally {
+        if (active) setCitiesLoading(false);
+      }
+    }
+
+    fetchCities();
+    return () => {
+      active = false;
+    };
+  }, [fallbackCatalog]);
 
   const [customCities, setCustomCities] = useState<CityWeather[]>(
     initial.customCities || []
@@ -129,13 +195,16 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const [refreshOffset, setRefreshOffset] = useState(0);
 
   const cities = useMemo(() => {
-    const merged = [...baseCatalog, ...customCities];
+    const merged = [...apiCities, ...customCities];
     if (refreshOffset === 0) return merged;
     return merged.map((c, idx) => ({
       ...c,
-      humidity: Math.min(95, Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))),
+      humidity: Math.min(
+        95,
+        Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))
+      ),
     }));
-  }, [baseCatalog, customCities, refreshOffset]);
+  }, [apiCities, customCities, refreshOffset]);
 
   const [activeCityId, setActiveCityId] = useState<string>(
     initial.activeCityId || 'manila-metro-manila'
@@ -232,18 +301,27 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const timeOfDay = useMemo(() => getSystemTimeOfDay(now), [now]);
 
   const activeCity = useMemo(
-    () => cities.find((c) => c.id === activeCityId) || cities[0],
-    [cities, activeCityId]
+    () =>
+      cities.find((c) => c.id === activeCityId) ||
+      cities[0] ||
+      fallbackCatalog[0],
+    [cities, activeCityId, fallbackCatalog]
   );
 
   const cityPickerSelected = useMemo(
-    () => cities.find((c) => c.id === cityPickerSelectedId) || cities[0],
-    [cities, cityPickerSelectedId]
+    () =>
+      cities.find((c) => c.id === cityPickerSelectedId) ||
+      cities[0] ||
+      fallbackCatalog[0],
+    [cities, cityPickerSelectedId, fallbackCatalog]
   );
 
   const klimaCity = useMemo(
-    () => cities.find((c) => c.id === klimaCityId) || cities[0],
-    [cities, klimaCityId]
+    () =>
+      cities.find((c) => c.id === klimaCityId) ||
+      cities[0] ||
+      fallbackCatalog[0],
+    [cities, klimaCityId, fallbackCatalog]
   );
 
   const updatePreferences = useCallback((patch: Partial<UserPreferences>) => {
@@ -311,7 +389,7 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const locateNearestCity = useCallback(async (): Promise<CityWeather | null> => {
-    if (!('geolocation' in navigator)) return activeCity;
+    if (!('geolocation' in navigator) || cities.length === 0) return activeCity;
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -338,6 +416,8 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const value = useMemo(
     () => ({
       cities,
+      citiesLoading,
+      citiesError,
       activeCity,
       cityPickerSelected,
       klimaCity,
@@ -376,6 +456,8 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     }),
     [
       cities,
+      citiesLoading,
+      citiesError,
       activeCity,
       cityPickerSelected,
       klimaCity,

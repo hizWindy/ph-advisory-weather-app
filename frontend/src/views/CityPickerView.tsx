@@ -28,6 +28,8 @@ const REGION_FILTERS: { key: RegionFilter; labelTl: string; labelEn: string }[] 
 export const CityPickerView: React.FC = () => {
   const {
     cities,
+    citiesLoading,
+    citiesError,
     cityPickerSelected,
     setCityPickerSelectedId,
     setCityForecastModal,
@@ -158,220 +160,241 @@ export const CityPickerView: React.FC = () => {
         })}
       </HorizontalScrollStrip>
 
-      {/* Google Maps Geocoding fallback when query has no local match */}
-      {query.trim() && filteredCities.length === 0 && (
-        <div className="adlaw-card space-y-4">
-          <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-            {lang === 'tl'
-              ? `Walang eksaktong tugma para sa "${query}" sa lokal na listahan.`
-              : `No exact local match for "${query}".`}
-          </p>
-          <button
-            type="button"
-            onClick={handleMapsFallback}
-            disabled={isSearchingMaps}
-            className="adlaw-btn-primary w-full"
-          >
-            <MapPinIcon className="w-5 h-5" />
-            <span>
-              {isSearchingMaps
-                ? lang === 'tl'
-                  ? 'Hinahanap...'
-                  : 'Searching...'
-                : lang === 'tl'
-                ? `Hanapin sa Google Maps: ${query}`
-                : `Search Google Maps: ${query}`}
-            </span>
-          </button>
+      {/* Loading & Error states for /cities */}
+      {citiesLoading ? (
+        <div
+          className="adlaw-card text-center py-6 type-16"
+          style={{ color: 'var(--adlaw-ink-muted)' }}
+          role="status"
+        >
+          Loading...
         </div>
-      )}
-
-      {/* Featured Selected City Card */}
-      <motion.div
-        layoutId={`city-featured-${featuredCity.id}`}
-        onClick={() =>
-          setCityForecastModal({
-            city: featuredCity,
-            layoutKey: `city-featured-${featuredCity.id}`,
-          })
-        }
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            setCityForecastModal({
-              city: featuredCity,
-              layoutKey: `city-featured-${featuredCity.id}`,
-            });
-          }
-        }}
-        className="adlaw-card space-y-4 cursor-pointer adlaw-focus"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div
-              className="inline-flex items-center gap-1.5 type-16 font-medium"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              <MapPinIcon className="w-4 h-4 shrink-0" />
-              <span>
-                {lang === 'tl' ? 'Napiling lungsod' : 'Selected city'}
-              </span>
-            </div>
-            <h2
-              className="type-25 font-bold mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {featuredCity.name}
-            </h2>
-            <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
-              {featuredCity.province}
-            </p>
-          </div>
-
-          <div
-            className="w-14 h-14 rounded-full flex items-center justify-center border shrink-0"
-            style={{
-              backgroundColor: 'var(--adlaw-cta)',
-              borderColor: 'var(--adlaw-ink)',
-              color: 'var(--adlaw-ink-on-cta)',
-            }}
-          >
-            <WeatherIcon
-              condition={featuredCity.condition}
-              isNight={isNight}
-              size={28}
-            />
-          </div>
+      ) : citiesError ? (
+        <div
+          className="adlaw-card text-center py-6 type-16"
+          style={{ color: 'var(--adlaw-ink)' }}
+          role="alert"
+        >
+          {citiesError}
         </div>
+      ) : (
+        <>
+          {/* Google Maps Geocoding fallback when query has no local match */}
+          {query.trim() && filteredCities.length === 0 && (
+            <div className="adlaw-card space-y-4">
+              <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+                {lang === 'tl'
+                  ? `Walang eksaktong tugma para sa "${query}" sa lokal na listahan.`
+                  : `No exact local match for "${query}".`}
+              </p>
+              <button
+                type="button"
+                onClick={handleMapsFallback}
+                disabled={isSearchingMaps}
+                className="adlaw-btn-primary w-full"
+              >
+                <MapPinIcon className="w-5 h-5" />
+                <span>
+                  {isSearchingMaps
+                    ? lang === 'tl'
+                      ? 'Hinahanap...'
+                      : 'Searching...'
+                    : lang === 'tl'
+                    ? `Hanapin sa Google Maps: ${query}`
+                    : `Search Google Maps: ${query}`}
+                </span>
+              </button>
+            </div>
+          )}
 
-        <div className="flex items-baseline gap-3">
-          <span
-            className="type-39 font-bold tabular-nums"
-            style={{ color: 'var(--adlaw-ink)' }}
-          >
-            {formatTemp(featuredCity.tempC, units.temp)}
-          </span>
-          <span
-            className="type-16 tabular-nums"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {getConditionLabel(featuredCity.condition, lang)} ·{' '}
-            {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
-            {formatTemp(featuredCity.feelsLikeC, units.temp)}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Taas/Baba' : 'High/Low'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {formatTemp(featuredCity.highC, units.temp)}/
-              {formatTemp(featuredCity.lowC, units.temp)}
-            </div>
-          </div>
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {featuredCity.rainProb}%
-            </div>
-          </div>
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Hangin' : 'Wind'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {formatWind(featuredCity.windKmh, units.wind)}
-            </div>
-          </div>
-        </div>
-
-        <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-          {getShortCityPayo(featuredCity, units, lang)}
-        </p>
-      </motion.div>
-
-      {/* City List Results */}
-      <div className="space-y-2">
-        {filteredCities.map((city) => {
-          const isSelected = city.id === featuredCity.id;
-          return (
-            <motion.button
-              key={city.id}
-              type="button"
-              layoutId={`city-card-${city.id}`}
-              onClick={() => {
-                setCityPickerSelectedId(city.id);
+          {/* Featured Selected City Card */}
+          <motion.div
+            layoutId={`city-featured-${featuredCity.id}`}
+            onClick={() =>
+              setCityForecastModal({
+                city: featuredCity,
+                layoutKey: `city-featured-${featuredCity.id}`,
+              })
+            }
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
                 setCityForecastModal({
-                  city,
-                  layoutKey: `city-card-${city.id}`,
+                  city: featuredCity,
+                  layoutKey: `city-featured-${featuredCity.id}`,
                 });
-              }}
-              className="adlaw-focus w-full text-left rounded-[24px] p-4 border flex items-center justify-between gap-4 cursor-pointer transition-colors"
-              style={{
-                backgroundColor: isSelected
-                  ? 'var(--adlaw-tile)'
-                  : 'var(--adlaw-surface)',
-                borderColor: isSelected
-                  ? 'var(--adlaw-border-strong)'
-                  : 'var(--adlaw-border)',
-              }}
-            >
-              <div className="min-w-0">
+              }
+            }}
+            className="adlaw-card space-y-4 cursor-pointer adlaw-focus"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
                 <div
-                  className="type-20 font-bold truncate"
-                  style={{ color: 'var(--adlaw-ink)' }}
-                >
-                  {city.name}
-                </div>
-                <div
-                  className="type-16 truncate"
+                  className="inline-flex items-center gap-1.5 type-16 font-medium"
                   style={{ color: 'var(--adlaw-ink-muted)' }}
                 >
-                  {city.province} · {city.rainProb}%{' '}
-                  {lang === 'tl' ? 'ulan' : 'rain'}
+                  <MapPinIcon className="w-4 h-4 shrink-0" />
+                  <span>
+                    {lang === 'tl' ? 'Napiling lungsod' : 'Selected city'}
+                  </span>
                 </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <WeatherIcon
-                  condition={city.condition}
-                  isNight={isNight}
-                  size={24}
-                />
-                <span
-                  className="type-25 font-bold tabular-nums"
+                <h2
+                  className="type-25 font-bold mt-1"
                   style={{ color: 'var(--adlaw-ink)' }}
                 >
-                  {formatTemp(city.tempC, units.temp)}
-                </span>
+                  {featuredCity.name}
+                </h2>
+                <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+                  {featuredCity.province}
+                </p>
               </div>
-            </motion.button>
-          );
-        })}
-      </div>
+
+              <div
+                className="w-14 h-14 rounded-full flex items-center justify-center border shrink-0"
+                style={{
+                  backgroundColor: 'var(--adlaw-cta)',
+                  borderColor: 'var(--adlaw-ink)',
+                  color: 'var(--adlaw-ink-on-cta)',
+                }}
+              >
+                <WeatherIcon
+                  condition={featuredCity.condition}
+                  isNight={isNight}
+                  size={28}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-baseline gap-3">
+              <span
+                className="type-39 font-bold tabular-nums"
+                style={{ color: 'var(--adlaw-ink)' }}
+              >
+                {formatTemp(featuredCity.tempC, units.temp)}
+              </span>
+              <span
+                className="type-16 tabular-nums"
+                style={{ color: 'var(--adlaw-ink-muted)' }}
+              >
+                {getConditionLabel(featuredCity.condition, lang)} ·{' '}
+                {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
+                {formatTemp(featuredCity.feelsLikeC, units.temp)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="adlaw-tile">
+                <div
+                  className="type-16"
+                  style={{ color: 'var(--adlaw-ink-muted)' }}
+                >
+                  {lang === 'tl' ? 'Taas/Baba' : 'High/Low'}
+                </div>
+                <div
+                  className="type-16 font-bold tabular-nums mt-1"
+                  style={{ color: 'var(--adlaw-ink)' }}
+                >
+                  {formatTemp(featuredCity.highC, units.temp)}/
+                  {formatTemp(featuredCity.lowC, units.temp)}
+                </div>
+              </div>
+              <div className="adlaw-tile">
+                <div
+                  className="type-16"
+                  style={{ color: 'var(--adlaw-ink-muted)' }}
+                >
+                  {lang === 'tl' ? 'Ulan' : 'Rain'}
+                </div>
+                <div
+                  className="type-16 font-bold tabular-nums mt-1"
+                  style={{ color: 'var(--adlaw-ink)' }}
+                >
+                  {featuredCity.rainProb}%
+                </div>
+              </div>
+              <div className="adlaw-tile">
+                <div
+                  className="type-16"
+                  style={{ color: 'var(--adlaw-ink-muted)' }}
+                >
+                  {lang === 'tl' ? 'Hangin' : 'Wind'}
+                </div>
+                <div
+                  className="type-16 font-bold tabular-nums mt-1"
+                  style={{ color: 'var(--adlaw-ink)' }}
+                >
+                  {formatWind(featuredCity.windKmh, units.wind)}
+                </div>
+              </div>
+            </div>
+
+            <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+              {getShortCityPayo(featuredCity, units, lang)}
+            </p>
+          </motion.div>
+
+          {/* City List Results */}
+          <div className="space-y-2">
+            {filteredCities.map((city) => {
+              const isSelected = city.id === featuredCity.id;
+              return (
+                <motion.button
+                  key={city.id}
+                  type="button"
+                  layoutId={`city-card-${city.id}`}
+                  onClick={() => {
+                    setCityPickerSelectedId(city.id);
+                    setCityForecastModal({
+                      city,
+                      layoutKey: `city-card-${city.id}`,
+                    });
+                  }}
+                  className="adlaw-focus w-full text-left rounded-[24px] p-4 border flex items-center justify-between gap-4 cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: isSelected
+                      ? 'var(--adlaw-tile)'
+                      : 'var(--adlaw-surface)',
+                    borderColor: isSelected
+                      ? 'var(--adlaw-border-strong)'
+                      : 'var(--adlaw-border)',
+                  }}
+                >
+                  <div className="min-w-0">
+                    <div
+                      className="type-20 font-bold truncate"
+                      style={{ color: 'var(--adlaw-ink)' }}
+                    >
+                      {city.name}
+                    </div>
+                    <div
+                      className="type-16 truncate"
+                      style={{ color: 'var(--adlaw-ink-muted)' }}
+                    >
+                      {city.province} · {city.rainProb}%{' '}
+                      {lang === 'tl' ? 'ulan' : 'rain'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <WeatherIcon
+                      condition={city.condition}
+                      isNight={isNight}
+                      size={24}
+                    />
+                    <span
+                      className="type-25 font-bold tabular-nums"
+                      style={{ color: 'var(--adlaw-ink)' }}
+                    >
+                      {formatTemp(city.tempC, units.temp)}
+                    </span>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 };
