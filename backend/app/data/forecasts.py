@@ -169,6 +169,38 @@ def get_city_by_id(city_id: str) -> dict[str, Any] | None:
         connection.close()
 
 
+def get_all_cities() -> list[dict[str, Any]]:
+    """Retrieve all registered cities from the PostgreSQL cities table."""
+
+    connection = get_db_connection()
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT id, name, latitude, longitude, timezone
+                FROM cities
+                ORDER BY name;
+                """
+            )
+
+            rows = cursor.fetchall()
+
+            return [
+                {
+                    "id": row[0],
+                    "name": row[1],
+                    "latitude": float(row[2]),
+                    "longitude": float(row[3]),
+                    "timezone": row[4],
+                }
+                for row in rows
+            ]
+
+    finally:
+        connection.close()
+
+
 # ============================================================
 # OPEN-METEO FORECAST RETRIEVAL
 # ============================================================
