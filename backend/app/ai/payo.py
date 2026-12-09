@@ -18,6 +18,7 @@ from typing import Any, Mapping
 from dotenv import load_dotenv
 
 from app.ai.backup import backup_payo
+from app.ai.fact_check import check_payo, get_payo_check_issues
 
 # Keep the production model in one easy-to-change constant (Ticket #56).
 # This is the current preferred Taglish candidate based on the team's tests.
@@ -252,7 +253,7 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
 
         user_prompt = (
             "Generate one weather payo using only the facts below. Follow the system "
-            "prompt's requested language and return only 2–3 complete sentences.\n\n"
+            "prompt's requested language and return exactly 2 complete short sentences.\n\n"
             "FACTS (JSON):\n"
             f"{json.dumps(dict(facts), ensure_ascii=False, indent=2)}"
         )
@@ -271,10 +272,24 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
             raise PayoGenerationError("Model returned an empty payo")
 
         count = _sentence_count(payo)
-        if count < 2 or count > 3:
+        if count < 2:
             raise PayoGenerationError(
-                f"Model must return 2–3 complete sentences; received approximately {count}"
+                f"Model must return at least 2 complete sentences; received approximately {count}"
             )
+
+        # Ticket #58: fact-check every AI response before it can be shown.
+        # The issue requires fewer than three sentences, so 3+ is rejected.
+        if not check_payo(payo, facts):
+            issues = get_payo_check_issues(payo, facts)
+            reason_text = "; ".join(issues) if issues else "failed payo fact check"
+            logging.getLogger(__name__).warning(
+                "AI payo failed fact check; using local backup. Reasons: %s",
+                reason_text,
+            )
+            return {
+                "payo": backup_payo(facts, str(facts["language"])),
+                "message_source": "backup",
+            }
 
         return {"payo": payo, "message_source": "ai"}
 
@@ -282,10 +297,16 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
         # Deliberately do not expose provider error text or credentials to the
         # user-facing response. The deterministic local fallback needs no AI,
         # API key, prompt file, or network connection.
-        logging.getLogger(__name__).warning(
-            "AI payo generation failed (%s); using local backup.",
-            type(exc).__name__,
-        )
+        if isinstance(exc, PayoGenerationError):
+            logging.getLogger(__name__).warning(
+                "AI payo generation failed validation (%s); using local backup.",
+                str(exc),
+            )
+        else:
+            logging.getLogger(__name__).warning(
+                "AI payo generation failed (%s); using local backup.",
+                type(exc).__name__,
+            )
         return {
             "payo": backup_payo(facts, str(facts["language"])),
             "message_source": "backup",

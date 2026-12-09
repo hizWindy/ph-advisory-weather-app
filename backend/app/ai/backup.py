@@ -58,7 +58,7 @@ def _rain_points(facts: Mapping[str, Any]) -> list[tuple[float, str | None, str]
 
 
 def _heat_sentence(heat_level: str, lang: str) -> list[str]:
-    """Return one or two short sentences for the supplied heat category."""
+    """Return one concise sentence for the supplied heat category."""
     if lang == "taglish":
         if heat_level == "OK":
             return ["Okay naman ang init today."]
@@ -68,8 +68,8 @@ def _heat_sentence(heat_level: str, lang: str) -> list[str]:
                 "at lumilim kapag nasa labas."
             ]
         return [
-            "Based sa heat level, delikado ang init ngayon.",
-            "Kung 'di naman kailangan, 'wag ka na muna lumabas; kung kailangan talaga, mag-baon ka ng tubig.",
+            "Based sa heat level, delikado ang init ngayon, kaya 'wag ka muna lumabas "
+            "kung hindi kailangan at mag-baon ka ng tubig kung lalabas."
         ]
 
     if heat_level == "OK":
@@ -80,8 +80,8 @@ def _heat_sentence(heat_level: str, lang: str) -> list[str]:
             "when you're outside."
         ]
     return [
-        "Based on the heat level, the heat is dangerous today.",
-        "Stay indoors if you do not need to go out; bring water if you must.",
+        "Based on the heat level, the heat is dangerous today, so stay indoors if "
+        "you do not need to go out and bring water if you must."
     ]
 
 
@@ -144,7 +144,7 @@ def _rain_sentence(facts: Mapping[str, Any], lang: str) -> str:
 
 
 def backup_payo(facts: Mapping[str, Any], lang: str) -> str:
-    """Return 2–3 sentence Taglish/English advice using facts only, with no AI.
+    """Return concise, at-most-2-sentence Taglish/English advice using facts only, with no AI.
 
     ``facts`` must follow the advice-function contract. ``lang`` may be
     ``"taglish"`` or ``"english"`` and controls the output language.

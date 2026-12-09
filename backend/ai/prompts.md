@@ -110,9 +110,8 @@ naturally talk to their friends and family.
    that are not supplied.
 
 8. Keep sentences concise.
-   Aim for two short sentences per payo.
-   Use a third sentence only when necessary.
-   Never exceed the advice contract's limit.
+   Write exactly two short sentences per payo.
+   Never write three or more sentences.
 
 9. Write natural English too.
    The English version must have the same facts
@@ -142,7 +141,7 @@ For both languages:
 
 3. LENGTH AND CONTENT
 
-- Write 2 short sentences by default. Use no more than 3 sentences, in line with the advice contract.
+- Write exactly 2 short sentences. Never write 3 or more sentences.
 - Put the useful weather information first, then give a practical suggestion.
 - Keep the advice concise. The dashboard already displays detailed forecast information.
 - Avoid listing percentages or several statistics in the payo. Prefer natural descriptions such as "mababa lang ang chance ng ulan," "mataas ang chance ng ulan," "mas mababa na lang," or "sobrang taas ng chance umulan."
