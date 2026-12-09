@@ -1,12 +1,14 @@
-"""Generate concise weather advice (payo) with LangChain and OpenRouter.
+"""Generate concise weather advice (payo) with AI and a local backup.
 
-The model returns only the payo text. The API/backend layer that calls this
-function remains responsible for attaching ``message_source="ai"``.
+The model generates only payo text. This service wraps it in the advice
+contract response and assigns ``message_source``. If AI generation fails,
+``backup_payo`` builds the response locally without a network call.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from datetime import date, datetime
@@ -14,6 +16,8 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from dotenv import load_dotenv
+
+from app.ai.backup import backup_payo
 
 # Keep the production model in one easy-to-change constant (Ticket #56).
 # This is the current preferred Taglish candidate based on the team's tests.
@@ -222,56 +226,67 @@ def _sentence_count(text: str) -> int:
     return len(re.findall(r"[.!?]+(?:[\"'’”)]*)?(?=\s|$)", text.strip()))
 
 
-def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> str:
-    """Generate a 2–3 sentence payo from contract facts.
+def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str, str]:
+    """Generate payo with AI, falling back to local phrase-based advice.
 
     Args:
-        facts: The nine fields defined by the project advice contract.
+        facts: The nine fields defined by the existing advice contract.
         model: Optional LangChain-compatible fake/injected model for offline tests.
 
     Returns:
-        The payo text only. The API/backend caller adds ``message_source``.
+        A contract-compatible mapping with ``payo`` and ``message_source``.
+        ``message_source`` is ``"ai"`` for a valid model response and
+        ``"backup"`` if model setup, generation, timeout, or output validation
+        fails.
 
     Raises:
-        ValueError: If facts do not conform to the advice contract.
-        PayoConfigurationError: If the prompt, API key, or integration is missing.
-        PayoGenerationError: If the model fails, returns no text, or truncates output.
+        ValueError: If the incoming facts do not conform to the advice contract.
     """
+    # Bad input is a caller/data error, not an AI outage. Do not hide it by
+    # generating advice from incomplete or invalid facts.
     validate_facts(facts)
-    system_prompt = load_system_prompt()
-    model_client = model if model is not None else _build_model()
-
-    user_prompt = (
-        "Generate one weather payo using only the facts below. Follow the system "
-        "prompt's requested language and return only 2–3 complete sentences.\n\n"
-        "FACTS (JSON):\n"
-        f"{json.dumps(dict(facts), ensure_ascii=False, indent=2)}"
-    )
-
-    messages = [
-        ("system", system_prompt),
-        ("human", user_prompt),
-    ]
 
     try:
-        response = model_client.invoke(messages)
-    except Exception as exc:
-        raise PayoGenerationError(
-            f"OpenRouter generation failed ({type(exc).__name__}) using {MODEL_NAME}"
-        ) from exc
+        system_prompt = load_system_prompt()
+        model_client = model if model is not None else _build_model()
 
-    finish_reason = _finish_reason(response)
-    if finish_reason == "length":
-        raise PayoGenerationError("Model response was truncated at the output-token limit")
-
-    payo = _response_text(response)
-    if not payo:
-        raise PayoGenerationError("Model returned an empty payo")
-
-    count = _sentence_count(payo)
-    if count < 2 or count > 3:
-        raise PayoGenerationError(
-            f"Model must return 2–3 complete sentences; received approximately {count}"
+        user_prompt = (
+            "Generate one weather payo using only the facts below. Follow the system "
+            "prompt's requested language and return only 2–3 complete sentences.\n\n"
+            "FACTS (JSON):\n"
+            f"{json.dumps(dict(facts), ensure_ascii=False, indent=2)}"
         )
+        messages = [
+            ("system", system_prompt),
+            ("human", user_prompt),
+        ]
 
-    return payo
+        response = model_client.invoke(messages)
+        finish_reason = _finish_reason(response)
+        if finish_reason == "length":
+            raise PayoGenerationError("Model response was truncated at the output-token limit")
+
+        payo = _response_text(response)
+        if not payo:
+            raise PayoGenerationError("Model returned an empty payo")
+
+        count = _sentence_count(payo)
+        if count < 2 or count > 3:
+            raise PayoGenerationError(
+                f"Model must return 2–3 complete sentences; received approximately {count}"
+            )
+
+        return {"payo": payo, "message_source": "ai"}
+
+    except Exception as exc:
+        # Deliberately do not expose provider error text or credentials to the
+        # user-facing response. The deterministic local fallback needs no AI,
+        # API key, prompt file, or network connection.
+        logging.getLogger(__name__).warning(
+            "AI payo generation failed (%s); using local backup.",
+            type(exc).__name__,
+        )
+        return {
+            "payo": backup_payo(facts, str(facts["language"])),
+            "message_source": "backup",
+        }

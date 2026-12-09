@@ -11,14 +11,12 @@ import re
 import sys
 from pathlib import Path
 
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-
-if str(BACKEND_ROOT) not in sys.path:
-    sys.path.insert(0, str(BACKEND_ROOT))
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
 
 from app.ai.payo import make_payo
 
-BACKEND_DIR = Path(__file__).resolve().parents[1]
 SAMPLES_FILE = BACKEND_DIR / "ai" / "samples.md"
 
 
@@ -44,13 +42,13 @@ def main() -> int:
     samples = load_first_three_facts()
     for index, facts in enumerate(samples, start=1):
         print(f"\n--- Sample {index}: {facts['city']} / {facts['language']} ---")
-        try:
-            payo = make_payo(facts)
-        except Exception as exc:
-            print(f"FAILED: {type(exc).__name__}: {exc}")
+        result = make_payo(facts)
+        if not isinstance(result, dict) or not result.get("payo"):
+            print("FAILED: make_payo() did not return a payo result.")
             return 1
-        print(payo)
-    print("\nAll three sample calls returned a 2–3 sentence payo.")
+        print(f"Source: {result.get('message_source')}")
+        print(result["payo"])
+    print("\nAll three samples returned a payo (AI or local backup).")
     return 0
 
 

@@ -11,7 +11,6 @@ import pytest
 
 from app.ai.payo import (
     MODEL_NAME,
-    PayoGenerationError,
     load_system_prompt,
     make_payo,
     validate_facts,
@@ -77,7 +76,8 @@ def test_make_payo_returns_two_sentence_text_for_three_samples():
     for facts, answer in zip(facts_samples, generated, strict=True):
         fake = FakeModel(answer)
         result = make_payo(facts, model=fake)
-        assert result == answer
+        assert result["payo"] == answer
+        assert result["message_source"] == "ai"
         assert len(fake.calls) == 1
         assert len(fake.calls[0]) == 2
         assert "FACTS (JSON)" in fake.calls[0][1][1]
@@ -86,8 +86,9 @@ def test_make_payo_returns_two_sentence_text_for_three_samples():
 def test_make_payo_rejects_one_sentence():
     facts = load_first_three_sample_facts()[0]
     fake = FakeModel("Mataas ang chance ng ulan sa alis mo.")
-    with pytest.raises(PayoGenerationError, match="2–3 complete sentences"):
-        make_payo(facts, model=fake)
+    result = make_payo(facts, model=fake)
+    assert result["message_source"] == "backup"
+    assert result["payo"]
 
 
 def test_make_payo_rejects_truncated_response():
@@ -96,8 +97,9 @@ def test_make_payo_rejects_truncated_response():
         "Mataas ang chance ng ulan sa alis mo. Magdala ka ng payong.",
         finish_reason="length",
     )
-    with pytest.raises(PayoGenerationError, match="truncated"):
-        make_payo(facts, model=fake)
+    result = make_payo(facts, model=fake)
+    assert result["message_source"] == "backup"
+    assert result["payo"]
 
 
 def test_validate_facts_rejects_invalid_language():
