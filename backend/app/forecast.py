@@ -5,12 +5,16 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta, timezone, tzinfo
+import logging
 import math
 from pathlib import Path
 import sys
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+import httpx
+
+from app.data import forecasts as saved_forecasts
 from app.rules import rainy_hours
 
 # Ensure backend/ is importable so scripts.fetch_forecast resolves regardless of cwd.
@@ -257,11 +261,43 @@ def get_forecast(city: str | Mapping[str, Any]) -> dict[str, Any]:
     city_record = resolve_city(city) if isinstance(city, str) else dict(city)
 
     mj_get_forecast = getattr(fetch_forecast_script, "get_forecast", None)
-    if callable(mj_get_forecast):
-        return mj_get_forecast(city_record["id"])
+    try:
+        if callable(mj_get_forecast):
+            return mj_get_forecast(city_record["id"])
 
-    hourly = fetch_forecast_script.fetch_forecast(city_record)
-    return {"hourly": hourly, "stale": False}
+        hourly = fetch_forecast_script.fetch_forecast(city_record)
+        return {"hourly": hourly, "stale": False}
+    except (httpx.HTTPError, OSError, ValueError, RuntimeError) as exc:
+        logger = logging.getLogger(__name__)
+        logger.warning(
+            "Open-Meteo forecast request failed for city %s (%s); checking saved data.",
+            city_record["id"],
+            type(exc).__name__,
+        )
+
+        try:
+            saved = saved_forecasts.get_saved_forecast(city_record["id"])
+        except Exception as cache_error:
+            logger.error(
+                "Could not read saved forecast for city %s (%s).",
+                city_record["id"],
+                type(cache_error).__name__,
+            )
+            raise ForecastUnavailableError(
+                f"No saved forecast is available for city '{city_record['id']}'."
+            ) from exc
+
+        hourly = saved.get("hourly") if isinstance(saved, Mapping) else None
+        if isinstance(hourly, Mapping) and hourly.get("time"):
+            return {
+                "hourly": hourly,
+                "fetched_at": saved.get("fetched_at"),
+                "stale": True,
+            }
+
+        raise ForecastUnavailableError(
+            f"No saved forecast is available for city '{city_record['id']}'."
+        ) from exc
 
 
 def _summarize_day(date_str: str, entries: list[dict[str, Any]]) -> dict[str, Any]:

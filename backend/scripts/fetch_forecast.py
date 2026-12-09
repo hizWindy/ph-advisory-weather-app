@@ -52,7 +52,7 @@ def fetch_forecast(city: dict[str, Any]) -> dict[str, Any]:
     response = httpx.get(
         API_URL,
         params=params,
-        timeout=20.0,
+        timeout=10.0,
     )
 
     response.raise_for_status()
