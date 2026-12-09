@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 
 from app.ai.backup import backup_payo
 from app.ai.fact_check import check_payo, get_payo_check_issues
+from app.rules import is_rainy
 
 # Keep the production model in one easy-to-change constant (Ticket #56).
 # This is the current preferred Taglish candidate based on the team's tests.
@@ -41,8 +42,10 @@ REQUIRED_FACT_FIELDS = {
     "rain_chance_by_hour",
     "leave_time",
     "rain_chance_at_leave_percent",
+    "is_rainy_at_leave",
     "return_time",
     "rain_chance_at_return_percent",
+    "is_rainy_at_return",
     "heat_level",
 }
 ALLOWED_LANGUAGES = {"taglish", "english"}
@@ -126,6 +129,18 @@ def validate_facts(facts: Mapping[str, Any]) -> None:
 
     _validate_percentage(facts["rain_chance_at_leave_percent"], "rain_chance_at_leave_percent")
     _validate_percentage(facts["rain_chance_at_return_percent"], "rain_chance_at_return_percent")
+    for chance_field, rainy_field in (
+        ("rain_chance_at_leave_percent", "is_rainy_at_leave"),
+        ("rain_chance_at_return_percent", "is_rainy_at_return"),
+    ):
+        chance = facts[chance_field]
+        rainy = facts[rainy_field]
+        if rainy is not None and not isinstance(rainy, bool):
+            raise ValueError(f"{rainy_field} must be a boolean or null")
+        if (chance is None and rainy is not None) or (
+            chance is not None and rainy is not is_rainy(chance)
+        ):
+            raise ValueError(f"{rainy_field} must match {chance_field} using the rainy threshold")
 
 
 def load_system_prompt(prompt_path: Path | str = PROMPT_FILE) -> str:
@@ -263,7 +278,7 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
     """Generate payo with AI, falling back to local phrase-based advice.
 
     Args:
-        facts: The nine fields defined by the existing advice contract.
+        facts: The fields defined by the advice contract.
         model: Optional LangChain-compatible fake/injected model for offline tests.
 
     Returns:
