@@ -7,8 +7,8 @@ The web addresses the frontend calls on the backend. Locally the backend runs at
 | `GET /health` | Service status, UTC timestamp and uptime | Built |
 | `GET /cities` | All supported cities | Built |
 | `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
-| `GET /forecast?city={city_id}` | Hourly and daily forecast for a city | Planned (Week 2) |
-+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Built |
+| `GET /forecast?city={city_id}` | 7-day forecast summary (`high`, `low`, `max_rain_chance`, `rainy_hours`, `heat_level`) and `stale` flag | Built |
+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Built |
 
 ## GET /health
 
@@ -90,36 +90,15 @@ An unknown id returns HTTP 404:
 
 `GET /forecast?city=manila`
 
-Returns a 7-day summarized forecast for the requested city,
-plus a `stale` flag indicating whether the forecast data is stale.
+Returns a 7-day forecast summary for the requested city (`id` or `name` from `cities.json`), plus a `stale` flag indicating whether the forecast data is stale.
 
-### Response Fields
+- `high` / `low`: Daily maximum and minimum air temperatures (`°C`).
+- `max_rain_chance`: Peak hourly `precipitation_probability` (`%`) for the day.
+- `rainy_hours`: Hourly entries for that date where `precipitation_probability >= 60%`.
+- `heat_level`: Daytime (08:00–17:00) peak feels-like temperature classification (`OK`, `Mag-ingat`, or `Delikado`), or `null` if unavailable.
+- `stale`: `true` if the cached forecast is stale, `false` otherwise.
 
-- `city`: Canonical city ID.
-- `stale`: Whether forecast data is stale.
-- `days`: List of up to 7 daily forecast summaries.
-
-Each day contains:
-
-- `date`: Forecast date (YYYY-MM-DD).
-- `high`: Highest temperature for the day (°C).
-- `low`: Lowest temperature for the day (°C).
-- `max_rain_chance`: Maximum hourly rain probability (%).
-- `rainy_hours`: Hours with precipitation probability >= 60%.
-- `heat_level`: Daytime peak heat classification:
-  `OK`, `Mag-ingat`, `Delikado`, or `null`.
-
-Rainy hour entries contain:
-
-- `time`: Forecast timestamp in local city time.
-- `precipitation_probability`: Rain probability (%).
-
-Heat level uses the peak feels-like temperature
-between 08:00 and 17:00.
-
-The actual response contains up to seven daily entries.
-
-### Example Response
+The example below is trimmed to 2 days; the real response returns up to 7 daily entries.
 
 ```json
 {
@@ -127,19 +106,35 @@ The actual response contains up to seven daily entries.
   "stale": false,
   "days": [
     {
-      "date": "2026-12-08",
-      "high": 33.8,
-      "low": 26.0,
+      "date": "2026-12-02",
+      "high": 31.1,
+      "low": 24.1,
       "max_rain_chance": 75,
       "rainy_hours": [
         {
-          "time": "2026-12-08T14:00",
+          "time": "2026-12-02T14:00",
           "precipitation_probability": 75
         }
       ],
       "heat_level": "Mag-ingat"
+    },
+    {
+      "date": "2026-12-03",
+      "high": 31.1,
+      "low": 23.4,
+      "max_rain_chance": 35,
+      "rainy_hours": [],
+      "heat_level": "OK"
     }
   ]
+}
+```
+
+An unknown city returns HTTP 404:
+
+```json
+{
+  "detail": "City with id or name 'xyz' was not found."
 }
 ```
 

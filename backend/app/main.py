@@ -3,16 +3,18 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
 import httpx
+from pydantic import BaseModel, Field
 
 from ai.advice import make_payo
+from app import forecast as forecast_service
+from app.forecast import CityNotFoundError, ForecastUnavailableError
 
 # Load environment variables from .env if present
 load_dotenv()
@@ -37,10 +39,25 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# Enable CORS for frontend clients (e.g. React/Vite running locally)
+DEFAULT_CORS_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+]
+
+
+def _get_cors_origins() -> List[str]:
+    """Return allowed frontend origins, plus any extra origins from env."""
+    extra = os.getenv("CORS_ORIGINS") or os.getenv("FRONTEND_ORIGIN") or ""
+    extra_origins = [origin.strip() for origin in extra.split(",") if origin.strip()]
+    return list(dict.fromkeys([*DEFAULT_CORS_ORIGINS, *extra_origins]))
+
+
+# Enable CORS for the frontend client (e.g. Vite dev/preview servers)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_get_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -81,6 +98,45 @@ class CitiesResponse(BaseModel):
     cities: List[City] = Field(..., description="List of supported Philippine cities")
 
 
+class RainyHour(BaseModel):
+    time: str = Field(..., description="ISO 8601 timestamp in local city time", examples=["2026-12-02T14:00"])
+    precipitation_probability: Union[int, float] = Field(
+        ..., description="Precipitation probability percentage (0-100)", examples=[75]
+    )
+
+
+class ForecastDay(BaseModel):
+    date: str = Field(..., description="Forecast date in YYYY-MM-DD format", examples=["2026-12-02"])
+    high: Optional[Union[int, float]] = Field(None, description="Highest temperature (°C) for the day", examples=[31.1])
+    low: Optional[Union[int, float]] = Field(None, description="Lowest temperature (°C) for the day", examples=[24.1])
+    max_rain_chance: Optional[Union[int, float]] = Field(
+        None, description="Maximum hourly precipitation probability (%) for the day", examples=[75]
+    )
+    rainy_hours: List[RainyHour] = Field(
+        default_factory=list,
+        description="Hourly entries where precipitation_probability meets or exceeds 60%",
+    )
+    heat_level: Optional[str] = Field(
+        None,
+        description="Daytime (08:00-17:00) peak heat level: OK, Mag-ingat, or Delikado",
+        examples=["Mag-ingat"],
+    )
+
+
+class ForecastResponse(BaseModel):
+    city: str = Field(..., description="Canonical city slug identifier", examples=["manila"])
+    stale: bool = Field(..., description="Whether the forecast data is stale/cached past freshness", examples=[False])
+    days: List[ForecastDay] = Field(..., description="7-day summarized forecast entries")
+
+
+class ErrorResponse(BaseModel):
+    detail: str = Field(
+        ...,
+        description="Human-readable error explanation",
+        examples=["City with id or name 'xyz' was not found."],
+    )
+
+
 @app.get("/", tags=["General"])
 def read_root():
     """
@@ -91,6 +147,7 @@ def read_root():
         "docs": "/docs",
         "health": "/health",
         "cities": "/cities",
+        "forecast": "/forecast",
     }
 
 
@@ -167,6 +224,43 @@ def get_city_by_id(city_id: str):
         raise HTTPException(
             status_code=500,
             detail=f"Error reading city data: {str(exc)}",
+        )
+
+
+@app.get(
+    "/forecast",
+    response_model=ForecastResponse,
+    responses={
+        404: {"model": ErrorResponse, "description": "City not found"},
+        502: {"model": ErrorResponse, "description": "Forecast service unavailable"},
+    },
+    tags=["Forecast"],
+)
+def get_forecast(
+    city: str = Query(..., min_length=1, description="City ID or name (e.g. 'manila')"),
+):
+    """
+    Return a 7-day summarized forecast (high, low, max rain chance, rainy hours, heat level, and stale flag) for a city.
+    """
+    if not city.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Query parameter 'city' must not be blank.",
+        )
+
+    try:
+        return forecast_service.build_seven_day_forecast(city)
+    except CityNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except (
+        httpx.HTTPError,
+        ForecastUnavailableError,
+        ValueError,
+        OSError,
+    ) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Unable to retrieve forecast for '{city}': {str(exc)}",
         )
 
 
