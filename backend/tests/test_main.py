@@ -188,6 +188,7 @@ def test_swagger_openapi_includes_forecast_shape():
     forecast_get = schema["paths"]["/forecast"]["get"]
     assert "200" in forecast_get["responses"]
     assert "404" in forecast_get["responses"]
+    assert "503" in forecast_get["responses"]
 
     forecast_props = schema["components"]["schemas"]["ForecastResponse"]["properties"]
     assert set(forecast_props.keys()) == {"city", "stale", "days"}
@@ -208,16 +209,58 @@ def test_forecast_endpoint_blank_city_returns_422():
     assert response.status_code == 422
 
 
-def test_forecast_endpoint_upstream_failure_returns_502(monkeypatch):
+def test_forecast_endpoint_uses_saved_data_when_upstream_fails(monkeypatch):
     monkeypatch.delattr(forecast_service.fetch_forecast_script, "get_forecast", raising=False)
 
     def fail_fetch(city):
         raise httpx.ConnectError("upstream down")
 
     monkeypatch.setattr(forecast_service.fetch_forecast_script, "fetch_forecast", fail_fetch)
+    sample_hourly = {
+        "time": ["2026-12-02T12:00"],
+        "temperature_2m": [31.0],
+        "apparent_temperature": [34.0],
+        "precipitation_probability": [65],
+    }
+    monkeypatch.setattr(
+        forecast_service.saved_forecasts,
+        "get_saved_forecast",
+        lambda city_id: {"hourly": sample_hourly, "fetched_at": "2026-12-02T00:00:00+00:00"},
+    )
 
     response = client.get("/forecast?city=manila")
-    assert response.status_code == 502
+    assert response.status_code == 200
+    assert response.json()["stale"] is True
+
+
+def test_forecast_endpoint_returns_503_when_upstream_and_saved_data_unavailable(monkeypatch):
+    monkeypatch.delattr(forecast_service.fetch_forecast_script, "get_forecast", raising=False)
+    monkeypatch.setattr(
+        forecast_service.fetch_forecast_script,
+        "fetch_forecast",
+        lambda city: (_ for _ in ()).throw(httpx.ConnectError("upstream down")),
+    )
+    monkeypatch.setattr(
+        forecast_service.saved_forecasts,
+        "get_saved_forecast",
+        lambda city_id: None,
+    )
+
+    response = client.get("/forecast?city=manila")
+    assert response.status_code == 503
+
+
+def test_payo_unknown_city_returns_404_and_invalid_inputs_return_422(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with patch("app.main._get_hourly_forecast", return_value={}):
+        assert client.get("/payo", params={"city": "unknown-city"}).status_code == 404
+        assert client.get("/payo", params={"city": "manila", "leave": "25:61"}).status_code == 422
+        assert client.get("/payo", params={"city": "manila", "lang": "klingon"}).status_code == 422
+
+
+def test_payo_blank_city_returns_422(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert client.get("/payo", params={"city": "  "}).status_code == 422
 
 
 def test_payo_taglish_no_key_returns_backup(monkeypatch):
@@ -250,4 +293,48 @@ def test_payo_english_no_key_returns_backup(monkeypatch):
     data = response.json()
     assert data["source"] == "backup"
     assert data["facts"]["language"] == "english"
+
+
+def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_path):
+    import sys
+    import types
+
+    from ai import advice
+
+    captured = {}
+
+    class FakeMessage:
+        def __init__(self, content):
+            self.content = content
+
+    class FakeChatOpenRouter:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def invoke(self, messages):
+            raise RuntimeError("provider failed with sk-or-v1-this-must-not-leak")
+
+    messages_module = types.ModuleType("langchain_core.messages")
+    messages_module.HumanMessage = FakeMessage
+    messages_module.SystemMessage = FakeMessage
+    core_module = types.ModuleType("langchain_core")
+    core_module.messages = messages_module
+    openrouter_module = types.ModuleType("langchain_openrouter")
+    openrouter_module.ChatOpenRouter = FakeChatOpenRouter
+
+    monkeypatch.setitem(sys.modules, "langchain_core", core_module)
+    monkeypatch.setitem(sys.modules, "langchain_core.messages", messages_module)
+    monkeypatch.setitem(sys.modules, "langchain_openrouter", openrouter_module)
+    monkeypatch.setattr(advice, "PROMPT_FILE", tmp_path / "prompt.md")
+    advice.PROMPT_FILE.write_text("test prompt", encoding="utf-8")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("OPENROUTER_MODEL", "test-model")
+
+    with patch("ai.advice.logger.warning") as log_warning:
+        result = advice.make_payo({"language": "taglish", "heat_level": "OK"})
+
+    assert result["message_source"] == "backup"
+    assert result["payo"]
+    assert captured["timeout"] == 10_000
+    assert "sk-or-v1-this-must-not-leak" not in str(log_warning.call_args)
 

@@ -1,3 +1,4 @@
+from scripts import fetch_forecast
 from scripts.fetch_forecast import get_city_by_id, validate_forecast
 
 
@@ -52,3 +53,29 @@ def test_get_city_by_id_reads_the_city_list():
     assert city is not None
     assert city["timezone"] == "Asia/Manila"
     assert get_city_by_id("not-a-real-city") is None
+
+
+def test_fetch_forecast_uses_ten_second_timeout(monkeypatch):
+    captured = {}
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"hourly": {"time": ["2026-12-02T00:00"]}}
+
+    def fake_get(url, *, params, timeout):
+        captured["timeout"] = timeout
+        return FakeResponse()
+
+    monkeypatch.setattr(fetch_forecast.httpx, "get", fake_get)
+    fetch_forecast.fetch_forecast(
+        {
+            "latitude": 14.6,
+            "longitude": 121.0,
+            "timezone": "Asia/Manila",
+        }
+    )
+
+    assert captured["timeout"] == 10.0
