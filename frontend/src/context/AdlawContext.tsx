@@ -12,11 +12,8 @@ import {
   geocodePhilippineLocation,
   getApproved20Cities,
 } from '../data/citiesWeather';
-<<<<<<< HEAD
 import { getCities } from '../api';
-=======
 import { NEWS_ITEMS } from '../data/newsData';
->>>>>>> 44-api-client
 import {
   CityWeather,
   DayKey,
@@ -125,13 +122,10 @@ function saveSnapshot(customCities: CityWeather[], news: NewsItem[]): void {
 
 interface AdlawContextValue {
   cities: CityWeather[];
-<<<<<<< HEAD
   citiesLoading: boolean;
   citiesError: string | null;
-=======
   approvedCities: CityWeather[];
   newsItems: NewsItem[];
->>>>>>> 44-api-client
   activeCity: CityWeather;
   cityPickerSelected: CityWeather;
   klimaCity: CityWeather;
@@ -187,8 +181,8 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const initial = useMemo(() => loadPersisted(), []);
-<<<<<<< HEAD
   const fallbackCatalog = useMemo(() => buildAllCitiesCatalog(), []);
+  const initialSnapshot = useMemo(() => loadSnapshot(), []);
 
   const [apiCities, setApiCities] = useState<CityWeather[]>([]);
   const [citiesLoading, setCitiesLoading] = useState<boolean>(true);
@@ -252,10 +246,6 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       active = false;
     };
   }, [fallbackCatalog]);
-=======
-  const initialSnapshot = useMemo(() => loadSnapshot(), []);
-  const baseCatalog = useMemo(() => buildAllCitiesCatalog(), []);
->>>>>>> 44-api-client
 
   const [customCities, setCustomCities] = useState<CityWeather[]>(
     initial.customCities || []
@@ -456,30 +446,21 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const timeOfDay = useMemo(() => getSystemTimeOfDay(now), [now]);
 
   const activeCity = useMemo(
-<<<<<<< HEAD
     () =>
       cities.find((c) => c.id === activeCityId) ||
+      approvedCities[0] ||
       cities[0] ||
       fallbackCatalog[0],
-    [cities, activeCityId, fallbackCatalog]
-=======
-    () => cities.find((c) => c.id === activeCityId) || approvedCities[0] || cities[0],
-    [cities, approvedCities, activeCityId]
->>>>>>> 44-api-client
+    [cities, approvedCities, activeCityId, fallbackCatalog]
   );
 
   const cityPickerSelected = useMemo(
     () =>
       cities.find((c) => c.id === cityPickerSelectedId) ||
-<<<<<<< HEAD
+      approvedCities[8] ||
       cities[0] ||
       fallbackCatalog[0],
-    [cities, cityPickerSelectedId, fallbackCatalog]
-=======
-      approvedCities[8] ||
-      cities[0],
-    [cities, approvedCities, cityPickerSelectedId]
->>>>>>> 44-api-client
+    [cities, approvedCities, cityPickerSelectedId, fallbackCatalog]
   );
 
   const klimaCity = useMemo(
@@ -569,12 +550,13 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [customCities, newsItems]);
 
   const locateNearestCity = useCallback(async (): Promise<CityWeather | null> => {
-<<<<<<< HEAD
-    if (!('geolocation' in navigator) || cities.length === 0) return activeCity;
-=======
     if (!('geolocation' in navigator)) return activeCity;
-    const pool = approvedCities.length > 0 ? approvedCities : cities;
->>>>>>> 44-api-client
+    const pool =
+      approvedCities.length > 0
+        ? approvedCities
+        : cities.length > 0
+          ? cities
+          : fallbackCatalog;
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -596,18 +578,15 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
         { timeout: 5000 }
       );
     });
-  }, [approvedCities, cities, activeCity]);
+  }, [approvedCities, cities, activeCity, fallbackCatalog]);
 
   const value = useMemo(
     () => ({
       cities,
-<<<<<<< HEAD
       citiesLoading,
       citiesError,
-=======
       approvedCities,
       newsItems,
->>>>>>> 44-api-client
       activeCity,
       cityPickerSelected,
       klimaCity,
@@ -653,13 +632,10 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     }),
     [
       cities,
-<<<<<<< HEAD
       citiesLoading,
       citiesError,
-=======
       approvedCities,
       newsItems,
->>>>>>> 44-api-client
       activeCity,
       cityPickerSelected,
       klimaCity,
