@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
   <rect width="192" height="192" rx="42" fill="#0d192b"/>
-  <polygon points="96,27 89,51 103,51" fill="#f4f9dc"/>
-  <polygon points="96,165 89,141 103,141" fill="#f4f9dc"/>
-  <polygon points="27,96 51,89 51,103" fill="#f4f9dc"/>
-  <polygon points="165,96 141,89 141,103" fill="#f4f9dc"/>
-  <polygon points="47,47 60,69 69,60" fill="#f4f9dc"/>
-  <polygon points="145,47 123,60 132,69" fill="#f4f9dc"/>
-  <polygon points="145,145 132,123 123,132" fill="#f4f9dc"/>
-  <polygon points="47,145 69,132 60,123" fill="#f4f9dc"/>
+  <polygon points="96,27 89,51 103,51" fill="#fff9e1"/>
+  <polygon points="96,165 89,141 103,141" fill="#fff9e1"/>
+  <polygon points="27,96 51,89 51,103" fill="#fff9e1"/>
+  <polygon points="165,96 141,89 141,103" fill="#fff9e1"/>
+  <polygon points="47,47 60,69 69,60" fill="#fff9e1"/>
+  <polygon points="145,47 123,60 132,69" fill="#fff9e1"/>
+  <polygon points="145,145 132,123 123,132" fill="#fff9e1"/>
+  <polygon points="47,145 69,132 60,123" fill="#fff9e1"/>
   <path d="M96 58.5C116.7 58.5 133.5 75.3 133.5 96C133.5 116.7 116.7 133.5 96 133.5C88.6 133.5 81.7 131.3 75.9 127.6L58.5 133.5L64.4 116.1C60.7 110.3 58.5 103.4 58.5 96C58.5 75.3 75.3 58.5 96 58.5Z" fill="#d8e96a" stroke="#0d192b" stroke-width="4"/>
   <circle cx="82.5" cy="96" r="4.5" fill="#0d192b"/>
   <circle cx="96" cy="96" r="4.5" fill="#0d192b"/>

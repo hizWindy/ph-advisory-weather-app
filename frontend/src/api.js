@@ -4,7 +4,12 @@ const API_URL = (
 ).replace(/\/+$/, "");
 
 async function apiRequest(endpoint) {
-  const response = await fetch(`${API_URL}${endpoint}`);
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+    },
+  });
 
   if (!response.ok) {
     const error = await response.text();
