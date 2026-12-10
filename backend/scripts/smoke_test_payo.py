@@ -7,6 +7,7 @@ This script uses the real OPENROUTER_API_KEY in backend/.env and makes API calls
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 from pathlib import Path
@@ -39,6 +40,13 @@ def load_first_three_facts() -> list[dict]:
 
 
 def main() -> int:
+    logging.basicConfig(
+        level=logging.WARNING,
+        stream=sys.stdout,
+        force=True,
+    )
+    logging.getLogger("app.ai.payo").setLevel(logging.INFO)
+
     samples = load_first_three_facts()
     for index, facts in enumerate(samples, start=1):
         print(f"\n--- Sample {index}: {facts['city']} / {facts['language']} ---")
