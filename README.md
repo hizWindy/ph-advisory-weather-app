@@ -42,7 +42,9 @@ The numbers always come from code. The AI only puts them into words, so it can't
 
 ## Status
 
-Week 1 complete. Both starter apps (Frontend React and Backend FastAPI) are running locally. We build it in 3 weeks:
+Week 1 setup is complete. The team is currently working on Week 2, which focuses on connecting the database, backend, and frontend and integrating real weather data into the application.
+
+We are building the project in 3 weeks:
 
 | Week | Goal |
 |---|---|
@@ -97,113 +99,209 @@ These folders get added as we build. [docs/project-structure.md](docs/project-st
 
 ## Run it on your laptop
 
-Both the frontend and backend applications run locally on your laptop. Open two terminal windows so you can run the backend API and the frontend dev server side-by-side.
+Follow these instructions to run the PH Weather Advisory application locally.
 
-Detailed guides for each application:
-- **Frontend Guide:** [frontend/README.md](frontend/README.md)
-- **Backend Guide:** [backend/README.md](backend/README.md)
+Start the services in this order:
+
+1. Database – PostgreSQL using Docker Compose
+2. Backend – Python with FastAPI
+3. Frontend – React with Vite
 
 ### Prerequisites
 
+Install the following tools before starting:
+
 - [Git](https://git-scm.com/)
-- [Node.js](https://nodejs.org/) (LTS version)
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Python](https://www.python.org/downloads/) 3.10+ (Python 3.12 recommended)
+- [Node.js](https://nodejs.org/) (LTS version)
 
-First, clone the repository if you haven't already:
+### Step 1: Configure Environment Files
 
-```bash
-git clone https://github.com/hizWindy/ph-advisory-weather-app.git
-cd ph-advisory-weather-app
+From the project root directory, create the local environment files using the example files.
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
 ```
 
----
+**macOS / Linux:**
 
-### Step 1: Start the Backend (Terminal 1)
-
-1. Navigate to the `backend/` folder:
-   ```bash
-   cd backend
-   ```
-
-2. Create and activate a Python virtual environment:
-   - **Windows PowerShell:**
-     ```powershell
-     python -m venv .venv
-     .venv\Scripts\Activate.ps1
-     ```
-   - **Windows Command Prompt:**
-     ```cmd
-     python -m venv .venv
-     .venv\Scripts\activate.bat
-     ```
-   - **macOS / Linux:**
-     ```bash
-     python3 -m venv .venv
-     source .venv/bin/activate
-     ```
-
-3. Install required Python packages:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Create your local environment file:
-   - **Windows PowerShell:**
-     ```powershell
-     Copy-Item .env.example .env
-     ```
-   - **macOS / Linux / Command Prompt:**
-     ```bash
-     cp .env.example .env
-     ```
-
-5. Start the FastAPI development server:
-   ```bash
-   uvicorn app.main:app --reload
-   ```
-
-The backend server is now running:
-- **Root endpoint:** [http://127.0.0.1:8000](http://127.0.0.1:8000)
-- **Health check:** [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
-- **City catalog:** [http://127.0.0.1:8000/cities](http://127.0.0.1:8000/cities)
-- **Interactive Swagger Docs:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-
-*(Optional) Run automated backend tests in another terminal with the virtual environment activated:*
 ```bash
-pytest -v
+cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
 ```
 
----
+Make sure your root `.env` contains the following database settings:
 
-### Step 2: Start the Frontend (Terminal 2)
+```env
+POSTGRES_DB=ph_advisory_weather
+POSTGRES_USER=ph_weather_user
+POSTGRES_PASSWORD=your_local_password
+POSTGRES_PORT=5433
+DB_HOST=localhost
+```
 
-1. Open a new terminal and navigate to the `frontend/` folder:
-   ```bash
-   cd frontend
-   ```
+Use the same database name, username, and password in your local configuration. Replace the example password with your own local password.
 
-2. Install Node dependencies:
-   ```bash
-   npm install
-   ```
+The `POSTGRES_PORT` and `DB_HOST` settings are used by the city seeding script. Docker Compose maps the database to localhost port `5433`.
 
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
+For AI-powered weather advice, add your OpenRouter API key to `backend/.env`:
 
-4. Open the application in your browser:
-   - **Local URL:** [http://localhost:5173/](http://localhost:5173/)
+```env
+OPENROUTER_API_KEY=your_openrouter_api_key
+```
 
----
+Never commit actual `.env` files or secret API keys.
 
-### How they work together
+### Step 2: Start the Database
 
-| Service | Technology | Local URL | Description |
-|---|---|---|---|
-| **Frontend** | React 19 + Vite | `http://localhost:5173` | User interface and weather cards |
-| **Backend** | FastAPI + Uvicorn | `http://127.0.0.1:8000` | REST API, weather logic, and AI advice |
-| **API Docs** | Swagger UI | `http://127.0.0.1:8000/docs` | Interactive endpoint testing |
+Make sure Docker Desktop is running.
+
+From the project root directory, execute:
+
+```bash
+docker compose up -d db
+```
+
+Check the database container:
+
+```bash
+docker compose ps
+```
+
+Wait until the database container shows a healthy status before proceeding.
+
+PostgreSQL is accessible on localhost port `5433`.
+
+**Initialize the database tables:**
+
+**Windows PowerShell:**
+
+```powershell
+Get-Content -Raw backend/db/schema.sql | docker compose exec -T db psql -U ph_weather_user -d ph_advisory_weather
+```
+
+**macOS / Linux:**
+
+```bash
+docker compose exec -T db psql -U ph_weather_user -d ph_advisory_weather < backend/db/schema.sql
+```
+
+These commands execute `backend/db/schema.sql` to create the required database tables.
+
+### Step 3: Start the Backend
+
+Open a new terminal and navigate to the backend directory:
+
+```bash
+cd backend
+```
+
+Create a Python virtual environment:
+
+```bash
+python -m venv .venv
+```
+
+Activate the environment.
+
+**Windows PowerShell:**
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+**Windows Command Prompt:**
+
+```cmd
+.venv\Scripts\activate.bat
+```
+
+**macOS / Linux:**
+
+```bash
+source .venv/bin/activate
+```
+
+Install the required dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+**Seed the city records:**
+
+```bash
+python scripts/seed_cities.py
+```
+
+This loads the Philippine city records from `backend/data/cities.json` into the PostgreSQL database.
+
+Start the FastAPI development server:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+Backend URLs:
+
+- Root endpoint: http://127.0.0.1:8000
+- Health check: http://127.0.0.1:8000/health
+- City catalog: http://127.0.0.1:8000/cities
+- Interactive API documentation: http://127.0.0.1:8000/docs
+
+Keep this terminal running.
+
+### Step 4: Start the Frontend
+
+Open another terminal and navigate to the frontend directory:
+
+```bash
+cd frontend
+```
+
+Install the Node.js dependencies:
+
+```bash
+npm install
+```
+
+Start the Vite development server:
+
+```bash
+npm run dev
+```
+
+Open the application in your browser:
+
+http://localhost:5173/
+
+Keep this terminal running.
+
+### How They Work Together
+
+| Service | Technology | Local URL |
+|---|---|---|
+| Database | PostgreSQL + Docker | localhost:5433 |
+| Backend | FastAPI + Uvicorn | http://127.0.0.1:8000 |
+| Frontend | React + Vite | http://localhost:5173 |
+| API Docs | Swagger UI | http://127.0.0.1:8000/docs |
+
+### Troubleshooting
+
+- Make sure Docker Desktop is running before starting PostgreSQL.
+- Check that all required `.env` files exist.
+- Make sure the database container is healthy before initializing the tables.
+- Run the database schema initialization before seeding the city records.
+- Make sure the backend is running before opening the frontend.
+- Check that ports 5433, 8000, and 5173 are available.
+- Make sure your OpenRouter API key is configured in `backend/.env` when using AI-powered advice.
+- Refer to the [Backend Guide](backend/README.md) and [Frontend Guide](frontend/README.md) for additional information.
 
 ## Rules in short
 
@@ -222,7 +320,8 @@ The full rules are in [CONTRIBUTING.md](CONTRIBUTING.md).
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Rules for Git, pull requests and teamwork |
 | [docs/project-structure.md](docs/project-structure.md) | Where files go and who owns them |
 | [docs/github-projects-kanban.md](docs/github-projects-kanban.md) | How our task board works |
-| [docs/demos/week-1.md](docs/demos/week-1.md) | Week 1 demo notes: what works, what's next, what's blocked |
+| [docs/demos/week-1.md](docs/demos/week-1.md) | Week 1 demo notes |
+| [docs/demos/week-2.md](docs/demos/week-2.md) | Week 2 demo notes: what works, what's next, what's blocked |
 | [docs/product-brief.pdf](docs/product-brief.pdf) | What the app is and who it's for |
 | [docs/team-guide.pdf](docs/team-guide.pdf) | Roles, how we work, tools |
 
