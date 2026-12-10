@@ -8,59 +8,31 @@ import {
   UnitsConfig,
   WeatherCondition,
 } from '../types/adlaw';
+import {
+  formatManilaHeader,
+  formatManilaHourLabel,
+  formatManilaShortDate,
+  getManilaTimeOfDay,
+} from './manilaTime';
 
 export function getSystemTimeOfDay(date: Date = new Date()): TimeOfDay {
-  const hour = date.getHours();
-  if (hour >= 18 || hour < 6) return 'night';
-  if (hour >= 13) return 'afternoon';
-  return 'morning';
+  return getManilaTimeOfDay(date);
 }
 
 export function formatTimeHeader(date: Date, lang: Language): string {
-  const daysTl = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
-  const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const monthsTl = [
-    'Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun',
-    'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis',
-  ];
-  const monthsEn = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  const d = lang === 'tl' ? daysTl[date.getDay()] : daysEn[date.getDay()];
-  const m = lang === 'tl' ? monthsTl[date.getMonth()] : monthsEn[date.getMonth()];
-  const dayNum = date.getDate();
-  const h24 = date.getHours();
-  const mins = date.getMinutes().toString().padStart(2, '0');
-  const ampm = h24 >= 12 ? 'PM' : 'AM';
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${d}, ${m} ${dayNum} · ${h12}:${mins} ${ampm}`;
+  return formatManilaHeader(date, lang);
 }
 
 export function formatShortDate(date: Date, lang: Language): string {
-  const daysTl = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
-  const daysEn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const monthsTl = [
-    'Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun',
-    'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis',
-  ];
-  const monthsEn = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  const d = lang === 'tl' ? daysTl[date.getDay()] : daysEn[date.getDay()];
-  const m = lang === 'tl' ? monthsTl[date.getMonth()] : monthsEn[date.getMonth()];
-  return `${d}, ${m} ${date.getDate()}`;
+  return formatManilaShortDate(date, lang);
 }
 
-export function formatHourLabel(hour: number, lang: Language, isNow = false): string {
-  if (isNow) return lang === 'tl' ? 'Ngayon' : 'Now';
-  const h = ((hour % 24) + 24) % 24;
-  if (h === 12) return '12 NN';
-  if (h === 0) return '12 MN';
-  const ampm = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12} ${ampm}`;
+export function formatHourLabel(
+  hour: number,
+  lang: Language,
+  isNow = false
+): string {
+  return formatManilaHourLabel(hour, lang, isNow);
 }
 
 export function format12hTime(hhmm: string): string {
@@ -86,7 +58,10 @@ export function formatWind(kmh: number, unit: UnitsConfig['wind']): string {
   return `${Math.round(kmh)} km/h`;
 }
 
-export function formatPressure(hpa: number, unit: UnitsConfig['pressure']): string {
+export function formatPressure(
+  hpa: number,
+  unit: UnitsConfig['pressure']
+): string {
   if (unit === 'inhg') return `${(hpa * 0.02953).toFixed(2)} inHg`;
   return `${Math.round(hpa)} hPa`;
 }
@@ -103,18 +78,25 @@ export function getHeatTierLabel(tier: HeatTier, lang: Language): string {
   return 'OK';
 }
 
-export function getConditionLabel(cond: WeatherCondition, lang: Language): string {
+export function getConditionLabel(
+  cond: WeatherCondition,
+  lang: Language
+): string {
   const map: Record<WeatherCondition, { tl: string; en: string }> = {
     sunny: { tl: 'Maaraw', en: 'Sunny' },
     'partly-cloudy': { tl: 'Bahagyang maulap', en: 'Partly cloudy' },
     cloudy: { tl: 'Maulap', en: 'Cloudy' },
     rainy: { tl: 'Maulan', en: 'Rainy' },
-    thunderstorm: { tl: 'Pagkulog-pagkidlat', en: 'Thunderstorm' },
+    thunderstorm: { tl: 'Thunderstorm', en: 'Thunderstorm' },
   };
   return map[cond][lang];
 }
 
-export function getGreeting(tod: TimeOfDay, lang: Language, name?: string): string {
+export function getGreeting(
+  tod: TimeOfDay,
+  lang: Language,
+  name?: string
+): string {
   const base =
     tod === 'morning'
       ? lang === 'tl'
@@ -128,6 +110,13 @@ export function getGreeting(tod: TimeOfDay, lang: Language, name?: string): stri
       ? 'Magandang gabi'
       : 'Good evening';
   return name?.trim() ? `${base}, ${name.trim()}` : base;
+}
+
+/** Forecast confidence accuracy percentage (76%–89%) derived deterministically from city metrics. */
+export function getPayoAccuracyPct(city: CityWeather): number {
+  const base = city.rainProb >= 60 ? 78 : city.rainProb >= 35 ? 82 : 87;
+  const spread = (city.humidity % 4) - 1;
+  return Math.min(89, Math.max(75, base + spread));
 }
 
 export function getHeatSummary(
@@ -145,9 +134,9 @@ export function getHeatSummary(
   const peakTime = formatHourLabel(peakHour.hour, lang, false);
 
   if (lang === 'tl') {
-    const base = `Ramdam ${feels} ngayon: hangin ${air}, halumigmig ${city.humidity}%.`;
+    const base = `Feels like ${feels} ngayon (air ${air}, humidity ${city.humidity}%).`;
     return peakHour.feelsLikeC > city.feelsLikeC
-      ? `${base} Pinakamainit bandang ${peakTime}, ramdam ${peakFeels}.`
+      ? `${base} Peak heat bandang ${peakTime} sa ${peakFeels}.`
       : base;
   }
   const base = `Feels like ${feels} now: air ${air}, humidity ${city.humidity}%.`;
@@ -163,29 +152,36 @@ export function getHeatDetailAdvice(
 ): string[] {
   const tier = getHeatTier(city.feelsLikeC);
   const diff = Math.round(
-    convertTemp(city.feelsLikeC, units.temp) - convertTemp(city.tempC, units.temp)
+    convertTemp(city.feelsLikeC, units.temp) -
+      convertTemp(city.tempC, units.temp)
   );
   if (lang === 'tl') {
     const lines = [
-      `Nagdaragdag ng +${Math.max(0, diff)}° sa pakiramdam ang ${city.humidity}% halumigmig.`,
+      `Dahil sa ${city.humidity}% humidity, mas mainit ng +${Math.max(
+        0,
+        diff
+      )}° ang ramdam sa katawan.`,
     ];
     if (tier === 'danger') {
       lines.push(
-        'Mataas ang panganib ng heat cramps at heat exhaustion. Iwasan ang mabigat na gawain sa labas mula 10 AM hanggang 4 PM at uminom ng tubig kada 20 minuto.'
+        'Delikado sa heat cramps o heat exhaustion. Iwasan muna ang heavy outdoor tasks 10 AM–4 PM at uminom ng tubig every 20 minutes.'
       );
     } else if (tier === 'caution') {
       lines.push(
-        'Magsuot ng preskong damit, magdala ng tubig, at magpahinga sa lilim kung matagal sa labas.'
+        'Magsuot ng light, breathable outfit, magdala ng water bottle, at mag-shade break kung matagal sa labas.'
       );
     } else {
       lines.push(
-        'Komportable ang antas ng init ngayon. Maganda para sa paglalakad o pag-eehersisyo sa labas.'
+        'Comfortable ang heat index ngayon—okay para sa lakad o outdoor errands.'
       );
     }
     return lines;
   }
   const lines = [
-    `${city.humidity}% humidity adds +${Math.max(0, diff)}° to the perceived temperature.`,
+    `${city.humidity}% humidity adds +${Math.max(
+      0,
+      diff
+    )}° to the perceived temperature.`,
   ];
   if (tier === 'danger') {
     lines.push(
@@ -212,12 +208,12 @@ export function getShortCityPayo(
   const tier = getHeatTier(city.feelsLikeC);
   if (lang === 'tl') {
     if (city.rainProb >= 55) {
-      return `Mataas ang tsansa ng ulan (${city.rainProb}%). Magdala ng payong o kapote.`;
+      return `Heads up, mataas ang chance ng ulan (${city.rainProb}%)—magdala ng payong o raincoat bago umalis.`;
     }
     if (tier !== 'ok') {
-      return `Mainit, ramdam ${feels}. Uminom ng tubig at umiwas sa tirik na araw.`;
+      return `Mainit ang feels-like (${feels}). Magbaon ng tubig at iwasan ang tirik na araw.`;
     }
-    return `Katamtaman ang init, mga ${feels}; ${city.rainProb}% ang tsansa ng ulan.`;
+    return `Okay ang weather around ${feels}; ${city.rainProb}% lang ang chance ng ulan.`;
   }
   if (city.rainProb >= 55) {
     return `High chance of rain (${city.rainProb}%). Bring an umbrella or raincoat.`;
@@ -265,8 +261,8 @@ export function getDailyPayoBlocks(
         isCurrent: tod === 'morning',
         text:
           mRain >= 45
-            ? `Maulap at may ${mRain}% tsansa ng ulan, mga ${mTemp}. Magbaon ng payong bago lumabas.`
-            : `Magandang umaga, mga ${mTemp}. Tuyong bintana: 8 AM–12 NN, magandang oras para sa lakad at pagsampay.`,
+            ? `Maulap at may ${mRain}% chance ng ulan sa ${mTemp}. Magdala ng payong bago umalis.`
+            : `Clear morning around ${mTemp}. Dry window 8 AM–12 NN—maganda para sa errands o pagsampay.`,
       },
       {
         id: 'afternoon',
@@ -274,8 +270,8 @@ export function getDailyPayoBlocks(
         isCurrent: tod === 'afternoon',
         text:
           aRain >= 40
-            ? `Maalinsangan sa ${aTemp} at may ${aRain}% tsansa ng biglaang buhos ng ulan sa hapon. Magdala ng payong.`
-            : `Mainit ang hapon sa ${aTemp}. Magsuot ng proteksyon sa araw at uminom ng sapat na tubig.`,
+            ? `Heads up, may ${aRain}% chance ng ulan mamayang hapon (${aTemp})—magdala ng payong bago umalis.`
+            : `Mainit ang hapon sa ${aTemp}. Mag-sunblock o cap at uminom ng sapat na tubig.`,
       },
       {
         id: 'night',
@@ -283,8 +279,8 @@ export function getDailyPayoBlocks(
         isCurrent: tod === 'night',
         text:
           eRain >= 45
-            ? `Palamig na sa ${eTemp} pero may ${eRain}% tsansa ng pag-ulan sa gabi. Ingat sa madulas na kalsada.`
-            : `Presko at kalmado ang gabi sa ${eTemp} (${eRain}% ulan). Maayos ang biyahe pauwi.`,
+            ? `Palamig na sa ${eTemp} pero may ${eRain}% chance ng ulan mamayang gabi. Ingat sa madulas na daan.`
+            : `Presko at calm ang gabi sa ${eTemp} (${eRain}% ulan). Smooth ang commute pauwi.`,
       },
     ];
   }
@@ -320,7 +316,10 @@ export function getDailyPayoBlocks(
   ];
 }
 
-export function getHourlyRainAtTime(city: CityWeather, hhmm: string): HourlyForecast {
+export function getHourlyRainAtTime(
+  city: CityWeather,
+  hhmm: string
+): HourlyForecast {
   const hour = Number((hhmm || '07:00').split(':')[0]);
   return (
     city.hourly.find((h) => h.hour === hour) ||
@@ -340,12 +339,14 @@ export function getCommuteAdvice(
   const t = format12hTime(timeStr);
   if (lang === 'tl') {
     if (rainProb >= 60) {
-      return `Mataas (${rainProb}%) ang tsansa ng ulan sa ${destination} bandang ${t}. Magdala ng payong o kapote at maglaan ng dagdag na oras sa biyahe.`;
+      return `Heads up, mataas (${rainProb}%) ang chance ng ulan sa ${destination} bandang ${t}. Magdala ng payong o raincoat at mag-allot ng extra commute time.`;
     }
     if (rainProb >= 35) {
-      return `May ${rainProb}% tsansa ng ulan sa ${destination} ${isUwi ? 'pag-uwi' : 'pag-alis'} nang ${t}. Magbaon ng payong para sigurado.`;
+      return `May ${rainProb}% chance ng ulan sa ${destination} ${
+        isUwi ? 'pag-uwi' : 'pag-alis'
+      } ng ${t}—magdala ng payong para sigurado.`;
     }
-    return `Mababa (${rainProb}%) ang tsansa ng ulan sa ${destination} nang ${t}. Maayos ang biyahe.`;
+    return `Low (${rainProb}%) ang chance ng ulan sa ${destination} ng ${t}. Smooth ang biyahe.`;
   }
   if (rainProb >= 60) {
     return `High (${rainProb}%) rain chance in ${destination} around ${t}. Bring an umbrella or raincoat and allow extra travel time.`;
@@ -356,7 +357,15 @@ export function getCommuteAdvice(
   return `Low (${rainProb}%) rain chance in ${destination} at ${t}. Clear commute expected.`;
 }
 
-export const DAY_ORDER: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+export const DAY_ORDER: DayKey[] = [
+  'mon',
+  'tue',
+  'wed',
+  'thu',
+  'fri',
+  'sat',
+  'sun',
+];
 
 export function getDayLabel(dayKey: DayKey, lang: Language): string {
   const map: Record<DayKey, { tl: string; en: string }> = {
