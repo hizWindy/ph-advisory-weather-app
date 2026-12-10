@@ -221,7 +221,8 @@ def test_forecast_endpoint_upstream_failure_returns_502(monkeypatch):
 
 
 def test_payo_taglish_no_key_returns_backup(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+
     with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
         response = client.get("/payo", params={
             "city": "manila",
@@ -242,7 +243,8 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
 
 
 def test_payo_english_no_key_returns_backup(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    
     with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
         response = client.get("/payo", params={"city": "cebu-city", "lang": "en"})
 

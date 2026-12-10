@@ -20,9 +20,11 @@ from dotenv import load_dotenv
 from app.ai.backup import backup_payo
 from app.ai.fact_check import check_payo, get_payo_check_issues
 
-# Keep the production model in one easy-to-change constant (Ticket #56).
-# This is the current preferred Taglish candidate based on the team's tests.
-MODEL_NAME = "baidu/ernie-5.5-flash-preview:free"
+# Production AI models for weather payo generation.
+# Primary model is attempted first.
+# Secondary model is used if the primary fails validation or generation.
+MODEL_NAME = "anthropic/claude-haiku-5.5"
+SECONDARY_MODEL_NAME = "openai/gpt-5.6-luna"
 
 # ChatOpenRouter's Python integration maps ``timeout`` to the SDK's
 # ``timeout_ms``. 10_000 therefore means a 10-second request timeout.
@@ -163,7 +165,7 @@ def load_system_prompt(prompt_path: Path | str = PROMPT_FILE) -> str:
     return system_prompt
 
 
-def _build_model():
+def _build_model(model_name: str | None = None):
     """Create the configured ChatOpenRouter model using the key from backend/.env."""
     load_dotenv(dotenv_path=ENV_FILE, override=False)
     api_key = os.getenv("OPENROUTER_API_KEY", "").strip()
@@ -182,17 +184,17 @@ def _build_model():
 
     try:
         return ChatOpenRouter(
-            model=MODEL_NAME,
+            model=model_name or MODEL_NAME,
             api_key=api_key,
             temperature=TEMPERATURE,
             max_tokens=MAX_OUTPUT_TOKENS,
             timeout=REQUEST_TIMEOUT_MS,
             max_retries=0,
-            reasoning={"effort": "none"},
+            **({"reasoning": {"effort": "none"}} if os.getenv("PAYO_DISABLE_REASONING", "").lower() == "true" else {}),
         )
     except Exception as exc:  # Do not expose request secrets in the error message.
         raise PayoConfigurationError(
-            f"Could not initialize OpenRouter model {MODEL_NAME}: {type(exc).__name__}"
+            f"Could not initialize OpenRouter model {model_name or MODEL_NAME}: {type(exc).__name__}"
         ) from exc
 
 
@@ -232,6 +234,10 @@ def _safe_error_detail(exc: BaseException, limit: int = 500) -> str:
 
     if not detail:
         detail = "Provider returned no diagnostic message"
+
+    key = os.getenv("OPENROUTER_API_KEY", "").strip()
+    if key:
+        detail = detail.replace(key, "[REDACTED]")
 
     # Redact bearer tokens.
     detail = re.sub(
@@ -279,73 +285,51 @@ def make_payo(facts: Mapping[str, Any], *, model: Any | None = None) -> dict[str
     # generating advice from incomplete or invalid facts.
     validate_facts(facts)
 
+    logger = logging.getLogger(__name__)
     try:
         system_prompt = load_system_prompt()
-        model_client = model if model is not None else _build_model()
+        if model is None:
+            load_dotenv(dotenv_path=ENV_FILE, override=False)
+        primary = os.getenv("PAYO_PRIMARY_MODEL", "").strip() or MODEL_NAME
+        secondary = os.getenv(
+            "PAYO_SECONDARY_MODEL", SECONDARY_MODEL_NAME
+        ).strip()
 
-        user_prompt = (
-            "Generate one weather payo using only the facts below. Follow the system "
-            "prompt's requested language and return exactly 2 complete short sentences.\n\n"
-            "FACTS (JSON):\n"
-            f"{json.dumps(dict(facts), ensure_ascii=False, indent=2)}"
-        )
-        messages = [
-            ("system", system_prompt),
-            ("human", user_prompt),
-        ]
-
-        response = model_client.invoke(messages)
-        finish_reason = _finish_reason(response)
-        if finish_reason == "length":
-            raise PayoGenerationError("Model response was truncated at the output-token limit")
-
-        payo = _response_text(response)
-        if not payo:
-            raise PayoGenerationError("Model returned an empty payo")
-
-        count = _sentence_count(payo)
-        if count < 2:
-            raise PayoGenerationError(
-                f"Model must return at least 2 complete sentences; received approximately {count}"
-            )
-
-        # Ticket #58: fact-check every AI response before it can be shown.
-        # The issue requires fewer than three sentences, so 3+ is rejected.
-        if not check_payo(payo, facts):
-            issues = get_payo_check_issues(payo, facts)
-            reason_text = "; ".join(issues) if issues else "failed payo fact check"
-            logging.getLogger(__name__).warning(
-                "AI payo failed fact check; using local backup. Reasons: %s",
-                reason_text,
-            )
-            return {
-                "payo": backup_payo(facts, str(facts["language"])),
-                "message_source": "backup",
-            }
-
-        return {"payo": payo, "message_source": "ai"}
-
+        names = [primary]
+        if model is None and secondary and secondary != primary:
+            names.append(secondary)
+        
+        if model is not None:
+            names = [primary]
     except Exception as exc:
-        # Sanitize provider details before writing them to application logs.
-        detail = _safe_error_detail(exc)
-        logger = logging.getLogger(__name__)
+        logger.warning("Payo setup failed (%s): %s", type(exc).__name__, _safe_error_detail(exc))
+        names = []
 
-        if isinstance(exc, PayoGenerationError):
-            logger.warning(
-                "AI payo generation failed validation for model %s (%s): %s; using local backup.",
-                MODEL_NAME,
-                type(exc).__name__,
-                detail,
-            )
-        else:
-            logger.warning(
-                "AI payo generation failed for model %s (%s): %s; using local backup.",
-                MODEL_NAME,
-                type(exc).__name__,
-                detail,
-            )
-
-        return {
-            "payo": backup_payo(facts, str(facts["language"])),
-            "message_source": "backup",
-        }
+    for index, name in enumerate(names):
+        try:
+            client = model if model is not None else (_build_model() if index == 0 and name == MODEL_NAME else _build_model(name))
+            messages = [
+                ("system", system_prompt),
+                ("human", "Generate one weather payo using only the facts below. Follow the system "
+                 "prompt's requested language and return exactly 2 complete short sentences.\n\n"
+                 "FACTS (JSON):\n" + json.dumps(dict(facts), ensure_ascii=False, indent=2)),
+            ]
+            response = client.invoke(messages)
+            if _finish_reason(response) not in (None, "stop"):
+                raise PayoGenerationError("Model returned an unsuccessful finish reason")
+            payo = _response_text(response)
+            if not payo or _sentence_count(payo) != 2:
+                raise PayoGenerationError("Model must return exactly 2 complete sentences (fewer than 3)")
+            if not check_payo(payo, facts):
+                raise PayoGenerationError("Fact check failed: " + "; ".join(get_payo_check_issues(payo, facts)))
+            logger.info("AI payo accepted: model=%s attempt=%s", name, index + 1)
+            return {"payo": payo, "message_source": "ai"}
+        except Exception as exc:
+            logger.warning("AI payo attempt failed for model %s (%s): %s", name, type(exc).__name__, _safe_error_detail(exc))
+            # Missing credentials and other shared configuration errors cannot be fixed by a second model.
+            if isinstance(exc, PayoConfigurationError) and "OPENROUTER_API_KEY is missing" in str(exc):
+                break
+            if getattr(exc, "status_code", None) in (401, 402):
+                break
+    logger.warning("Using local backup after AI attempts")
+    return {"payo": backup_payo(facts, str(facts["language"])), "message_source": "backup"}

@@ -307,6 +307,13 @@ def execute_run(
 
 
 def main() -> int:
+    logging.basicConfig(
+        level=logging.WARNING,
+        stream=sys.stdout,
+        force=True,
+    )
+    logging.getLogger("app.ai.payo").setLevel(logging.INFO)
+
     parser = argparse.ArgumentParser(description="Run make_payo() on 10 samples in Taglish and English")
     parser.add_argument("--dry-run", action="store_true", help="Parse samples and show the 20-call plan without OpenRouter calls")
     parser.add_argument("--samples", type=Path, default=DEFAULT_SAMPLES, help="Path to backend/ai/samples.md")
