@@ -59,6 +59,63 @@ interface HourlyForecastSlot {
   precipProb?: number;
 }
 
+type HeatLevelBucket = 'ok' | 'caution' | 'danger';
+
+const HEAT_TIPS: Record<
+  HeatLevelBucket,
+  { tl: [string, string]; en: [string, string] }
+> = {
+  ok: {
+    tl: [
+      'Mag-hydrate pa rin nang regular lalo na kapag lumalabas at may errands.',
+      'Okay naman mag-outdoor activities ngayon, pero medyo mainit pa rin kapag tirik ang araw.',
+    ],
+    en: [
+      'Stay hydrated with regular sips of water during outdoor errands.',
+      'Normal outdoor activities are comfortable, though midday sun can still feel warm.',
+    ],
+  },
+  caution: {
+    tl: [
+      'Uminom ng tubig kahit hindi pa nauuhaw, at mag-rest sa lilim kapag kaya.',
+      'Magsuot ng presko at light-colored na damit, at iwasan muna ang matinding init sa tanghali.',
+    ],
+    en: [
+      'Drink water regularly even before feeling thirsty and rest in shaded areas.',
+      'Wear light, breathable clothing and limit strenuous activity under direct midday sun.',
+    ],
+  },
+  danger: {
+    tl: [
+      'Iwasan ang matagal na exposure sa labas at manatili sa malamig o maayos ang hangin na lugar.',
+      'Bantayan ang sarili at iba kung may signs ng heat exhaustion tulad ng hilo, sakit ng ulo, o sobrang pagpapawis.',
+    ],
+    en: [
+      'Avoid prolonged outdoor exposure and stay in cool, well-ventilated spaces.',
+      'Watch closely for heat exhaustion signs like dizziness, headache, or heavy sweating.',
+    ],
+  },
+};
+
+function resolveHeatBucket(tier: string): HeatLevelBucket {
+  const normalized = tier.trim().toLowerCase();
+  if (
+    normalized.includes('danger') ||
+    normalized.includes('delikado') ||
+    normalized === 'high'
+  ) {
+    return 'danger';
+  }
+  if (
+    normalized.includes('caution') ||
+    normalized.includes('mag-ingat') ||
+    normalized === 'moderate'
+  ) {
+    return 'caution';
+  }
+  return 'ok';
+}
+
 function parseTimeToMinutes(timeStr: string | undefined): number | null {
   if (!timeStr || !timeStr.includes(':')) return null;
   const [hours, minutes] = timeStr.split(':').map(Number);
@@ -235,6 +292,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     Boolean(alert?.active) && !dismissedAlerts.includes(alert!.id);
 
   const heatTier = getHeatTier(activeCity.feelsLikeC);
+  const heatBucket = resolveHeatBucket(heatTier);
+  const activeHeatTips = HEAT_TIPS[heatBucket][lang];
   const heatSummary = getHeatSummary(activeCity, units, lang);
   const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
 
@@ -447,6 +506,19 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             OK &lt;32°C · Mag-ingat 33–41°C · Delikado ≥42°C
           </p>
         </div>
+      </div>
+
+      <div className="adlaw-tile p-4 space-y-2">
+        <ul
+          className="list-disc pl-5 space-y-1 type-16"
+          style={{ color: 'var(--adlaw-ink)' }}
+        >
+          <li>{activeHeatTips[0]}</li>
+          <li>{activeHeatTips[1]}</li>
+        </ul>
+        <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+          Estimate only. Check PAGASA for heat warnings.
+        </p>
       </div>
 
       {heatExpanded && (
