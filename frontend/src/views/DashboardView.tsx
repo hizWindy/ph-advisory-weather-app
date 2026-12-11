@@ -1,5 +1,7 @@
 // @ts-ignore
 import ForecastList from '../components/ForecastList';
+// @ts-ignore
+import PayoCard from '../components/PayoCard';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -20,25 +22,21 @@ import {
   format12hTime,
   formatHourLabel,
   formatPressure,
-  formatShortDate,
   formatTemp,
   formatWind,
   getCommuteAdvice,
   getConditionLabel,
-  getDailyPayoBlocks,
   getGreeting,
   getHeatDetailAdvice,
   getHeatSummary,
   getHeatTier,
   getHeatTierLabel,
   getHourlyRainAtTime,
-  getPayoAccuracyPct,
 } from '../utils/weatherHelpers';
 import { buildNext24Hours, getManilaDay, getManilaHour } from '../utils/manilaTime';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
 import { RevealCard } from '../components/RevealCard';
-import { SevenDayOutlookCard } from '../components/SevenDayOutlookCard';
 import { GaugeChart, SparkRing, WindCompass } from '../components/Graphify';
 import {
   SkeletonCard,
@@ -74,7 +72,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   } = useAdlaw();
 
   const [heatExpanded, setHeatExpanded] = useState(false);
-  const [payoExpanded, setPayoExpanded] = useState(false);
 
   const { language: lang, units, name } = preferences;
   const isNight = timeOfDay === 'night';
@@ -107,11 +104,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const heatTier = getHeatTier(activeCity.feelsLikeC);
   const heatSummary = getHeatSummary(activeCity, units, lang);
   const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
-  const payoBlocks = getDailyPayoBlocks(activeCity, units, lang, timeOfDay);
-  const visiblePayoBlocks = payoExpanded
-    ? payoBlocks
-    : [payoBlocks.find((p) => p.isCurrent) || payoBlocks[0]];
-  const payoAccuracy = getPayoAccuracyPct(activeCity);
 
   const manilaDay = getManilaDay(now);
   const manilaHour = getManilaHour(now);
@@ -337,104 +329,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             : 'Show details'}
         </span>
         {heatExpanded ? (
-          <ChevronUpIcon className="w-5 h-5" />
-        ) : (
-          <ChevronDownIcon className="w-5 h-5" />
-        )}
-      </button>
-    </RevealCard>
-  );
-
-  const payoCard = (
-    <RevealCard index={2} tilt className="adlaw-card space-y-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <h2
-          className="type-20 font-bold"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
-          {lang === 'tl' ? 'Payo ngayong araw' : "Today's advice"}
-        </h2>
-        <div className="flex items-center gap-2 shrink-0">
-          <span
-            className="px-2.5 py-0.5 rounded-[4px] type-16 font-bold tabular-nums"
-            style={{
-              backgroundColor: 'var(--adlaw-cta)',
-              color: 'var(--adlaw-ink-on-cta)',
-            }}
-          >
-            {lang === 'tl'
-              ? `Accuracy: ${payoAccuracy}%`
-              : `Accuracy: ${payoAccuracy}%`}
-          </span>
-          <span
-            className="type-16 tabular-nums"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {formatShortDate(now, lang)}
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-3">
-        {visiblePayoBlocks.map((block) => (
-          <div
-            key={block.id}
-            className="adlaw-tile p-4 space-y-2 border"
-            style={{
-              borderColor: block.isCurrent
-                ? 'var(--adlaw-border-strong)'
-                : 'var(--adlaw-border)',
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <WeatherIcon
-                  condition={activeCity.condition}
-                  isNight={block.id === 'night'}
-                  size={20}
-                />
-                <span
-                  className="type-16 font-bold tabular-nums"
-                  style={{ color: 'var(--adlaw-ink)' }}
-                >
-                  {block.label}
-                </span>
-              </div>
-              {block.isCurrent && (
-                <span
-                  className="px-2 py-0.5 rounded-[4px] type-16 font-bold"
-                  style={{
-                    backgroundColor: 'var(--adlaw-cta)',
-                    color: 'var(--adlaw-ink-on-cta)',
-                  }}
-                >
-                  {lang === 'tl' ? 'Ngayon' : 'Now'}
-                </span>
-              )}
-            </div>
-            <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-              {block.text}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setPayoExpanded((v) => !v)}
-        className="adlaw-btn-ghost -ml-2"
-        aria-expanded={payoExpanded}
-      >
-        <span>
-          {payoExpanded
-            ? lang === 'tl'
-              ? 'Mas kaunting payo'
-              : 'Show less advice'
-            : lang === 'tl'
-            ? 'Buong payo sa araw'
-            : 'Full daily advice'}
-        </span>
-        {payoExpanded ? (
           <ChevronUpIcon className="w-5 h-5" />
         ) : (
           <ChevronDownIcon className="w-5 h-5" />
@@ -757,9 +651,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="grid grid-cols-2 gap-4 items-start">
           {heroCard}
           {heatCard}
-          {payoCard}
+          <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
+          <ForecastList />
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
@@ -767,12 +662,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="space-y-4">
           {heroCard}
           {heatCard}
-          {payoCard}
+          <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
           <ForecastList />
-          <SevenDayOutlookCard />
           {klimaPreviewCard}
+          {newsPreviewCard}
         </div>
       )}
     </div>
