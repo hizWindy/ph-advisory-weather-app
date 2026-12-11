@@ -1,41 +1,72 @@
-import React, { useMemo, useState } from 'react';
-import { PencilSquareIcon } from '@heroicons/react/24/outline';
-import { useAdlaw } from '../context/AdlawContext';
-import { PlannerFilter } from '../types/adlaw';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowsRightLeftIcon,
+  CheckIcon,
+  HomeIcon,
+  MapPinIcon,
+} from '@heroicons/react/24/outline';
+import { useAdlaw } from '../context/AdlawContext';
+import { DayKey, PlannerConfig, PlannerFilter } from '../types/adlaw';
+import {
+  DAY_ORDER,
   format12hTime,
   formatTemp,
   getCommuteAdvice,
+  getDayLabel,
   getHourlyRainAtTime,
+  getPayoAccuracyPct,
   getShortCityPayo,
 } from '../utils/weatherHelpers';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
+import { RevealCard } from '../components/RevealCard';
+import { buildManila7Days } from '../utils/manilaTime';
+import { SkeletonCard } from '../components/Skeleton';
+import { OfflineTimeoutCard } from '../components/OfflineBanner';
 
 export const PlannerView: React.FC = () => {
   const {
     activeCity,
+    approvedCities,
     planner,
+    savePlanner,
     updateDayPlanner,
     preferences,
-    setIsPlannerFormOpen,
+    now,
+    isLoading,
+    offlineTimedOut,
+    openLastSavedData,
   } = useAdlaw();
 
   const [filter, setFilter] = useState<PlannerFilter>('7days');
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
+  const [draft, setDraft] = useState<PlannerConfig>(() =>
+    JSON.parse(JSON.stringify(planner))
+  );
+  const [bulkAlis, setBulkAlis] = useState(planner.days.mon.alisTime);
+  const [bulkUwi, setBulkUwi] = useState(planner.days.mon.uwiTime);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    setDraft(JSON.parse(JSON.stringify(planner)));
+  }, [planner]);
 
   const { language: lang, units } = preferences;
 
   const weekDays = useMemo(
-    () => activeCity.daily.filter((d) => d.dayOffset >= 0).slice(0, 7),
-    [activeCity]
+    () => buildManila7Days(activeCity, lang, now, filter === 'yesterday'),
+    [activeCity, lang, now, filter]
   );
 
-  // Commute risk summary across enabled days
+  const forwardWeekDays = useMemo(
+    () => buildManila7Days(activeCity, lang, now, false),
+    [activeCity, lang, now]
+  );
+
   const summaryStats = useMemo(() => {
     let enabledCount = 0;
     let rainRiskCount = 0;
-    for (const d of weekDays) {
+    for (const d of forwardWeekDays) {
       const cfg = planner.days[d.dayKey];
       if (!cfg?.enabled) continue;
       enabledCount++;
@@ -46,20 +77,70 @@ export const PlannerView: React.FC = () => {
       }
     }
     return { enabledCount, rainRiskCount };
-  }, [weekDays, planner, activeCity]);
+  }, [forwardWeekDays, planner, activeCity]);
 
   const filteredDays = useMemo(() => {
     if (filter === 'yesterday') {
-      return activeCity.daily.filter((d) => d.dayOffset === -1);
+      return weekDays.filter((d) => d.dayOffset === -1);
     }
     if (filter === 'today') {
-      return activeCity.daily.filter((d) => d.dayOffset === 0);
+      return weekDays.filter((d) => d.dayOffset === 0);
     }
     if (filter === 'upcoming') {
-      return activeCity.daily.filter((d) => d.dayOffset >= 1);
+      return weekDays.filter((d) => d.dayOffset >= 1);
     }
-    return weekDays;
-  }, [activeCity, filter, weekDays]);
+    return forwardWeekDays;
+  }, [weekDays, forwardWeekDays, filter]);
+
+  if (offlineTimedOut) {
+    return (
+      <OfflineTimeoutCard lang={lang} onOpenLastSaved={openLastSavedData} />
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <SkeletonCard />
+        <SkeletonCard />
+        <SkeletonCard />
+      </div>
+    );
+  }
+
+  const cityNames = approvedCities.map((c) => c.name);
+  const accuracyPct = getPayoAccuracyPct(activeCity);
+
+  const toggleDraftDay = (d: DayKey) => {
+    setDraft((prev) => ({
+      ...prev,
+      days: {
+        ...prev.days,
+        [d]: { ...prev.days[d], enabled: !prev.days[d].enabled },
+      },
+    }));
+  };
+
+  const handleBulkTime = (field: 'alisTime' | 'uwiTime', val: string) => {
+    if (field === 'alisTime') setBulkAlis(val);
+    else setBulkUwi(val);
+    setDraft((prev) => {
+      const next = { ...prev.days };
+      DAY_ORDER.forEach((d) => {
+        if (next[d].enabled) {
+          next[d] = { ...next[d], [field]: val };
+        }
+      });
+      return { ...prev, days: next };
+    });
+  };
+
+  const handleSavePlannerForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    savePlanner(draft);
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 2400);
+  };
 
   return (
     <div className="space-y-4">
@@ -69,13 +150,208 @@ export const PlannerView: React.FC = () => {
         </h1>
         <p className="type-16 mt-1" style={{ color: 'var(--adlaw-ink-muted)' }}>
           {lang === 'tl'
-            ? 'Alis at uwi mo araw-araw, may payo sa ulan'
-            : 'Daily departure and return with rain advice'}
+            ? 'Alis at uwi schedule na synced sa Dashboard mo'
+            : 'Daily departure and return synced live to your Dashboard'}
         </p>
       </div>
 
-      {/* Ngayong linggo card */}
-      <section className="adlaw-card space-y-4">
+      {/* Inline Interactive Planner Editor Form */}
+      <RevealCard index={0} className="adlaw-card space-y-4">
+        <form onSubmit={handleSavePlannerForm} className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'I-setup ang Biyahe' : 'Commute Planner'}
+            </h2>
+            {savedNotice && (
+              <span
+                className="px-2.5 py-0.5 rounded-[4px] type-16 font-bold"
+                style={{
+                  backgroundColor: 'var(--adlaw-cta)',
+                  color: 'var(--adlaw-ink-on-cta)',
+                }}
+              >
+                {lang === 'tl' ? 'Naka-save!' : 'Saved!'}
+              </span>
+            )}
+          </div>
+
+          {/* Select Days (Lun - Lin) */}
+          <div className="space-y-2">
+            <div
+              className="type-16 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'Mga Araw ng Biyahe' : 'Commute Days'}
+            </div>
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+              {DAY_ORDER.map((d) => {
+                const active = draft.days[d].enabled;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => toggleDraftDay(d)}
+                    className="adlaw-focus min-h-[44px] px-2 rounded-[8px] type-16 font-bold inline-flex items-center justify-center gap-1 cursor-pointer border"
+                    style={{
+                      backgroundColor: active
+                        ? 'var(--adlaw-cta)'
+                        : 'var(--adlaw-tile)',
+                      borderColor: active
+                        ? 'var(--adlaw-cta)'
+                        : 'var(--adlaw-border)',
+                      color: active
+                        ? 'var(--adlaw-ink-on-cta)'
+                        : 'var(--adlaw-ink)',
+                    }}
+                  >
+                    {active && <CheckIcon className="w-4 h-4 shrink-0" />}
+                    <span>{getDayLabel(d, lang)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Literal Oras ng Alis & Oras ng Uwi */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="planner-alis-time"
+                className="block type-16 font-bold"
+                style={{ color: 'var(--adlaw-ink)' }}
+              >
+                {lang === 'tl' ? 'Oras ng Alis' : 'Departure Time'}
+              </label>
+              <input
+                id="planner-alis-time"
+                type="time"
+                value={bulkAlis}
+                onChange={(e) => handleBulkTime('alisTime', e.target.value)}
+                className="adlaw-time-input tabular-nums text-[#0d192b]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="planner-uwi-time"
+                className="block type-16 font-bold"
+                style={{ color: 'var(--adlaw-ink)' }}
+              >
+                {lang === 'tl' ? 'Oras ng Uwi' : 'Return Time'}
+              </label>
+              <input
+                id="planner-uwi-time"
+                type="time"
+                value={bulkUwi}
+                onChange={(e) => handleBulkTime('uwiTime', e.target.value)}
+                className="adlaw-time-input tabular-nums text-[#0d192b]"
+              />
+            </div>
+          </div>
+
+          {/* Commute Route Cities + Swap */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="type-16 font-bold"
+                style={{ color: 'var(--adlaw-ink)' }}
+              >
+                {lang === 'tl' ? 'Ruta ng Biyahe' : 'Commute Route'}
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setDraft((p) => ({
+                    ...p,
+                    originCity: p.destinationCity,
+                    destinationCity: p.originCity,
+                  }))
+                }
+                className="adlaw-btn-ghost -mr-2"
+              >
+                <ArrowsRightLeftIcon className="w-5 h-5" />
+                <span>{lang === 'tl' ? 'Pagpalitin' : 'Swap'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label
+                  htmlFor="planner-origin-city"
+                  className="block type-16 font-medium"
+                  style={{ color: 'var(--adlaw-ink-muted)' }}
+                >
+                  {lang === 'tl' ? 'Mula sa' : 'From'}
+                </label>
+                <div className="relative">
+                  <HomeIcon
+                    className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ color: 'var(--adlaw-ink-muted)' }}
+                  />
+                  <select
+                    id="planner-origin-city"
+                    value={draft.originCity}
+                    onChange={(e) =>
+                      setDraft((p) => ({ ...p, originCity: e.target.value }))
+                    }
+                    className="adlaw-input pl-10"
+                  >
+                    {cityNames.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="planner-dest-city"
+                  className="block type-16 font-medium"
+                  style={{ color: 'var(--adlaw-ink-muted)' }}
+                >
+                  {lang === 'tl' ? 'Papunta sa' : 'Route City'}
+                </label>
+                <div className="relative">
+                  <MapPinIcon
+                    className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    style={{ color: 'var(--adlaw-ink-muted)' }}
+                  />
+                  <select
+                    id="planner-dest-city"
+                    value={draft.destinationCity}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        destinationCity: e.target.value,
+                      }))
+                    }
+                    className="adlaw-input pl-10"
+                  >
+                    {cityNames.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button type="submit" className="adlaw-btn-primary w-full">
+            <CheckIcon className="w-5 h-5 shrink-0" />
+            <span>{lang === 'tl' ? 'I-save ang plano' : 'Save plan'}</span>
+          </button>
+        </form>
+      </RevealCard>
+
+      {/* Ngayong Linggo Overview Strip */}
+      <RevealCard index={1} className="adlaw-card space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2
             className="type-20 font-bold"
@@ -87,34 +363,44 @@ export const PlannerView: React.FC = () => {
             className="type-16 tabular-nums"
             style={{ color: 'var(--adlaw-ink-muted)' }}
           >
-            {lang === 'tl' ? 'Dis 7–13' : 'Dec 7–13'}
+            {forwardWeekDays.length > 0
+              ? `${forwardWeekDays[0].dateLabelTl} – ${forwardWeekDays[6].dateLabelTl}`
+              : ''}
           </span>
         </div>
 
-        {/* Horizontal scrollable 7-day strip */}
         <HorizontalScrollStrip
           ariaLabel={lang === 'tl' ? 'Ngayong linggo' : 'This week'}
           className="gap-2 pb-1"
         >
-          {weekDays.map((d) => {
+          {forwardWeekDays.map((d) => {
             const active = selectedDayOffset === d.dayOffset;
             return (
               <button
                 key={d.dateLabelEn}
                 type="button"
                 onClick={() => setSelectedDayOffset(d.dayOffset)}
-                className="adlaw-focus shrink-0 whitespace-nowrap w-[68px] py-3 px-2 rounded-2xl flex flex-col items-center gap-1.5 cursor-pointer transition-colors"
+                className="adlaw-focus shrink-0 whitespace-nowrap w-[72px] py-3 px-2 rounded-[8px] flex flex-col items-center gap-1.5 cursor-pointer border"
                 style={{
                   backgroundColor: active
                     ? 'var(--adlaw-cta)'
-                    : 'transparent',
+                    : 'var(--adlaw-tile)',
+                  borderColor: active
+                    ? 'var(--adlaw-cta)'
+                    : 'var(--adlaw-border)',
                   color: active
                     ? 'var(--adlaw-ink-on-cta)'
                     : 'var(--adlaw-ink)',
                 }}
               >
                 <span className="type-16 font-bold">
-                  {lang === 'tl' ? d.dayShortTl : d.dayShortEn}
+                  {d.dayOffset === 0
+                    ? lang === 'tl'
+                      ? 'Ngayon'
+                      : 'Today'
+                    : lang === 'tl'
+                    ? d.dayShortTl
+                    : d.dayShortEn}
                 </span>
                 <span className="type-16 tabular-nums">{d.dayNum}</span>
                 <WeatherIcon condition={d.condition} size={22} />
@@ -128,30 +414,19 @@ export const PlannerView: React.FC = () => {
 
         <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
           {lang === 'tl'
-            ? `${summaryStats.rainRiskCount} sa ${summaryStats.enabledCount} araw na may biyahe ang may tsansa ng ulan sa alis o uwi.`
+            ? `${summaryStats.rainRiskCount} sa ${summaryStats.enabledCount} araw na may biyahe ang may chance ng ulan sa alis o uwi.`
             : `${summaryStats.rainRiskCount} of ${summaryStats.enabledCount} commute days have a chance of rain on departure or return.`}
         </p>
+      </RevealCard>
 
-        <button
-          type="button"
-          onClick={() => setIsPlannerFormOpen(true)}
-          className="adlaw-btn-primary w-full"
-        >
-          <PencilSquareIcon className="w-5 h-5 shrink-0" />
-          <span>
-            {lang === 'tl' ? 'Punan ang Planner form' : 'Fill out Planner form'}
-          </span>
-        </button>
-      </section>
-
-      {/* Externally labeled 44px filter dropdown */}
+      {/* Externally Labeled 44px Filter Dropdown */}
       <div className="space-y-2">
         <label
           htmlFor="planner-filter-select"
-          className="block type-16 font-medium"
+          className="block type-16 font-bold"
           style={{ color: 'var(--adlaw-ink)' }}
         >
-          {lang === 'tl' ? 'Ipakita' : 'Show'}
+          {lang === 'tl' ? 'Ipakita' : 'Filter Days'}
         </label>
         <select
           id="planner-filter-select"
@@ -160,7 +435,7 @@ export const PlannerView: React.FC = () => {
           className="adlaw-input"
         >
           <option value="7days">
-            {lang === 'tl' ? '7 Araw' : '7 Days'}
+            {lang === 'tl' ? '7 Days (Lahat)' : '7 Days'}
           </option>
           <option value="yesterday">
             {lang === 'tl' ? 'Kahapon' : 'Yesterday'}
@@ -176,7 +451,7 @@ export const PlannerView: React.FC = () => {
 
       {/* Daily Commute + Full Daily Payo Cards */}
       <div className="space-y-4">
-        {filteredDays.map((d) => {
+        {filteredDays.map((d, idx) => {
           const dayCfg = planner.days[d.dayKey];
           const alis = getHourlyRainAtTime(activeCity, dayCfg.alisTime);
           const uwi = getHourlyRainAtTime(activeCity, dayCfg.uwiTime);
@@ -184,13 +459,15 @@ export const PlannerView: React.FC = () => {
           const isSelected = d.dayOffset === selectedDayOffset;
 
           return (
-            <section
+            <RevealCard
               key={`${d.dayOffset}-${d.dateLabelEn}`}
+              index={idx}
               className="adlaw-card space-y-4"
               style={{
-                borderColor: isSelected
-                  ? 'var(--adlaw-border-strong)'
-                  : 'var(--adlaw-border)',
+                borderColor:
+                  isToday || isSelected
+                    ? 'var(--adlaw-border-strong)'
+                    : 'var(--adlaw-border)',
               }}
             >
               <div className="flex items-start justify-between gap-2">
@@ -199,7 +476,13 @@ export const PlannerView: React.FC = () => {
                     className="type-20 font-bold"
                     style={{ color: 'var(--adlaw-ink)' }}
                   >
-                    {lang === 'tl' ? d.dayFullTl : d.dayFullEn}
+                    {d.dayOffset === -1
+                      ? lang === 'tl'
+                        ? `Kahapon · ${d.dayFullTl}`
+                        : `Yesterday · ${d.dayFullEn}`
+                      : lang === 'tl'
+                      ? d.dayFullTl
+                      : d.dayFullEn}
                   </h3>
                   <p
                     className="type-16 tabular-nums"
@@ -214,21 +497,29 @@ export const PlannerView: React.FC = () => {
                 <div className="flex items-center gap-2">
                   {isToday && (
                     <span
-                      className="px-3 py-1 rounded-xl border type-16 font-bold"
+                      className="px-3 py-1 rounded-[8px] type-16 font-bold"
                       style={{
                         backgroundColor: 'var(--adlaw-cta)',
-                        borderColor: 'var(--adlaw-ink)',
                         color: 'var(--adlaw-ink-on-cta)',
                       }}
                     >
                       {lang === 'tl' ? 'Ngayon' : 'Today'}
                     </span>
                   )}
+                  <span
+                    className="px-2.5 py-1 rounded-[8px] type-16 font-bold tabular-nums border"
+                    style={{
+                      backgroundColor: 'var(--adlaw-tile)',
+                      borderColor: 'var(--adlaw-border)',
+                      color: 'var(--adlaw-ink)',
+                    }}
+                  >
+                    {accuracyPct}%
+                  </span>
                   <WeatherIcon condition={d.condition} size={24} />
                 </div>
               </div>
 
-              {/* Literal Alis & Uwi Time Configuration per day */}
               <div className="grid grid-cols-2 gap-2">
                 <div className="adlaw-tile space-y-1">
                   <label
@@ -245,7 +536,7 @@ export const PlannerView: React.FC = () => {
                     onChange={(e) =>
                       updateDayPlanner(d.dayKey, { alisTime: e.target.value })
                     }
-                    className="adlaw-input tabular-nums"
+                    className="adlaw-time-input tabular-nums text-[#0d192b]"
                   />
                   <div
                     className="type-16 tabular-nums"
@@ -270,7 +561,7 @@ export const PlannerView: React.FC = () => {
                     onChange={(e) =>
                       updateDayPlanner(d.dayKey, { uwiTime: e.target.value })
                     }
-                    className="adlaw-input tabular-nums"
+                    className="adlaw-time-input tabular-nums text-[#0d192b]"
                   />
                   <div
                     className="type-16 tabular-nums"
@@ -281,7 +572,6 @@ export const PlannerView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Commute & Full Daily Payo */}
               <div className="space-y-2">
                 <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
                   {dayCfg.enabled
@@ -295,7 +585,7 @@ export const PlannerView: React.FC = () => {
                         uwi.rainProb >= alis.rainProb
                       )
                     : lang === 'tl'
-                    ? 'Walang naka-iskedyul na biyahe sa araw na ito.'
+                    ? 'Walang naka-schedule na biyahe sa araw na ito.'
                     : 'No commute scheduled for this day.'}
                 </p>
                 <p
@@ -314,7 +604,7 @@ export const PlannerView: React.FC = () => {
                   )}
                 </p>
               </div>
-            </section>
+            </RevealCard>
           );
         })}
       </div>
