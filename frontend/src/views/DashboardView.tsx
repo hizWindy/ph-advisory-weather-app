@@ -1,8 +1,9 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getForecast, getPayo } from '../api';
 // @ts-ignore
 import ForecastList from '../components/ForecastList';
 // @ts-ignore
 import PayoCard from '../components/PayoCard';
-import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowTopRightOnSquareIcon,
@@ -51,6 +52,29 @@ interface DashboardViewProps {
   desktopBento?: boolean;
 }
 
+interface HourlyForecastSlot {
+  hour?: number | string;
+  rainProb?: number;
+  rain_prob?: number;
+  precipProb?: number;
+}
+
+function parseTimeToMinutes(timeStr: string | undefined): number | null {
+  if (!timeStr || !timeStr.includes(':')) return null;
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  if (
+    Number.isNaN(hours) ||
+    Number.isNaN(minutes) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  return hours * 60 + minutes;
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   desktopBento = false,
 }) => {
@@ -71,10 +95,119 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     dataError,
   } = useAdlaw();
 
-  const [heatExpanded, setHeatExpanded] = useState(false);
-
   const { language: lang, units, name } = preferences;
   const isNight = timeOfDay === 'night';
+
+  const [heatExpanded, setHeatExpanded] = useState(false);
+  const [forecastData, setForecastData] = useState<any>(null);
+  const [payoText, setPayoText] = useState('');
+  const [payoLoading, setPayoLoading] = useState(false);
+
+  const manilaDay = getManilaDay(now);
+  const manilaHour = getManilaHour(now);
+  const dayKey = DAY_ORDER[manilaDay];
+  const todayPlan = planner?.days?.[dayKey];
+
+  const leaveTime = todayPlan?.alisTime || '08:00';
+  const returnTime = todayPlan?.uwiTime || '17:00';
+
+  const timeValidationError = useMemo(() => {
+    const leaveMins = parseTimeToMinutes(leaveTime);
+    const returnMins = parseTimeToMinutes(returnTime);
+
+    if (leaveMins === null || returnMins === null) {
+      return lang === 'tl' ? 'Pumili ng wastong oras.' : 'Pick valid times.';
+    }
+    if (returnMins < leaveMins) {
+      return lang === 'tl'
+        ? 'Mas maaga ang oras ng uwi kaysa sa alis. Pumili ng mas huling oras.'
+        : 'Return time is earlier than leave time. Pick a later time today.';
+    }
+    return '';
+  }, [leaveTime, returnTime, lang]);
+
+  useEffect(() => {
+    if (!activeCity?.id) return;
+    let cancelled = false;
+
+    getForecast(activeCity.id)
+      .then((data) => {
+        if (!cancelled) setForecastData(data);
+      })
+      .catch(() => {
+        if (!cancelled) setForecastData(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id]);
+
+  useEffect(() => {
+    if (timeValidationError || !activeCity?.id) {
+      setPayoText('');
+      setPayoLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPayoLoading(true);
+
+    getPayo({ city: activeCity.id, leave: leaveTime, return: returnTime, lang })
+      .then((res: any) => {
+        if (!cancelled) {
+          setPayoText(
+            typeof res?.payo === 'string'
+              ? res.payo
+              : typeof res?.message === 'string'
+                ? res.message
+                : ''
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPayoText('');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPayoLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id, leaveTime, returnTime, lang, timeValidationError]);
+
+  const getRainProbAtTime = useCallback(
+    (timeStr: string, fallback: number): number => {
+      const hourly: HourlyForecastSlot[] | null = Array.isArray(forecastData)
+        ? forecastData
+        : Array.isArray(forecastData?.hourly)
+          ? forecastData.hourly
+          : null;
+
+      if (!hourly?.length || !timeStr.includes(':')) return fallback;
+
+      const targetHour = Number(timeStr.split(':')[0]);
+      if (Number.isNaN(targetHour)) return fallback;
+
+      const slot =
+        hourly.find((s) => Number(s.hour) === targetHour) ||
+        hourly.reduce((best, current) => {
+          if (!best) return current;
+          const bestDiff = Math.abs(Number(best.hour) - targetHour);
+          const currentDiff = Math.abs(Number(current.hour) - targetHour);
+          return currentDiff < bestDiff ? current : best;
+        }, null as HourlyForecastSlot | null);
+
+      const prob = slot?.rainProb ?? slot?.rain_prob ?? slot?.precipProb;
+      return typeof prob === 'number' ? prob : fallback;
+    },
+    [forecastData]
+  );
 
   if (offlineTimedOut) {
     return (
@@ -105,12 +238,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const heatSummary = getHeatSummary(activeCity, units, lang);
   const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
 
-  const manilaDay = getManilaDay(now);
-  const manilaHour = getManilaHour(now);
-  const dayKey = DAY_ORDER[manilaDay];
-  const todayPlan = planner.days[dayKey];
-  const alisForecast = getHourlyRainAtTime(activeCity, todayPlan.alisTime);
-  const uwiForecast = getHourlyRainAtTime(activeCity, todayPlan.uwiTime);
+  const alisForecast = getHourlyRainAtTime(activeCity, leaveTime);
+  const uwiForecast = getHourlyRainAtTime(activeCity, returnTime);
+
+  const alisRainProb = getRainProbAtTime(
+    leaveTime,
+    alisForecast?.rainProb ?? activeCity.rainProb
+  );
+  const uwiRainProb = getRainProbAtTime(
+    returnTime,
+    uwiForecast?.rainProb ?? activeCity.rainProb
+  );
+
+  const peakRainProb = Math.max(alisRainProb, uwiRainProb);
+  const isReturnHigherRisk = uwiRainProb >= alisRainProb;
+  const referenceTime = isReturnHigherRisk ? returnTime : leaveTime;
+  const fallbackCommuteAdvice = getCommuteAdvice(
+    peakRainProb,
+    referenceTime,
+    planner?.destinationCity || activeCity.name,
+    lang,
+    isReturnHigherRisk
+  );
 
   const next24Hours = buildNext24Hours(activeCity, lang, now);
   const topNews = newsItems[0];
@@ -149,7 +298,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </button>
       </div>
 
-      {/* Weather Icon + 39px Tabular Temp + Condition */}
       <div className="flex items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-3">
           <div
@@ -190,7 +338,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Tabular Metric Tiles */}
       <div className="grid grid-cols-3 gap-2">
         <div className="adlaw-tile">
           <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
@@ -270,7 +417,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </span>
       </div>
 
-      {/* Alive Graphify Heat Index Gauge */}
       <div className="flex flex-col sm:flex-row items-center gap-4">
         <div className="w-full sm:w-44 shrink-0">
           <GaugeChart
@@ -362,7 +508,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
-        {planner.originCity} → {planner.destinationCity}
+        {planner?.originCity} → {planner?.destinationCity}
       </p>
 
       <div className="grid grid-cols-2 gap-2">
@@ -374,13 +520,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 font-bold tabular-nums"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {format12hTime(todayPlan.alisTime)}
+            {format12hTime(leaveTime)}
           </div>
           <div
             className="type-16 font-bold tabular-nums"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisForecast.rainProb}%
+            {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisRainProb}%
           </div>
         </div>
 
@@ -392,28 +538,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 font-bold tabular-nums"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {format12hTime(todayPlan.uwiTime)}
+            {format12hTime(returnTime)}
           </div>
           <div
             className="type-16 font-bold tabular-nums"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiForecast.rainProb}%
+            {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiRainProb}%
           </div>
         </div>
       </div>
 
-      <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-        {getCommuteAdvice(
-          Math.max(alisForecast.rainProb, uwiForecast.rainProb),
-          uwiForecast.rainProb >= alisForecast.rainProb
-            ? todayPlan.uwiTime
-            : todayPlan.alisTime,
-          planner.destinationCity,
-          lang,
-          uwiForecast.rainProb >= alisForecast.rainProb
-        )}
-      </p>
+      {timeValidationError ? (
+        <p role="status" className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+          {timeValidationError}
+        </p>
+      ) : (
+        <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+          {payoLoading
+            ? lang === 'tl'
+              ? 'Kinukuha ang payo...'
+              : 'Checking advice...'
+            : payoText || fallbackCommuteAdvice}
+        </p>
+      )}
     </RevealCard>
   );
 
@@ -589,7 +737,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className={desktopBento ? 'space-y-4' : 'space-y-4'}>
       {dataError && <ErrorState message={dataError} />}
 
-      {/* Dismissible Severe Weather / TCWS Banner (only when active) */}
       {showBanner && alert && (
         <motion.section
           initial={{ opacity: 0, y: -8 }}
