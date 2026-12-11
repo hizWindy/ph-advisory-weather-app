@@ -20,10 +20,10 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
   const lang = preferences.language;
 
   const categoryLabel = (cat: NewsItem['category']) => {
-    if (cat === 'pagasa') return 'PAGASA Bulletins';
+    if (cat === 'pagasa') return 'PAGASA Bulletin';
     if (cat === 'typhoon')
-      return lang === 'tl' ? 'Bagyo at Ulan' : 'Typhoon and Rain';
-    return lang === 'tl' ? 'Init at Kapaligiran' : 'Heat and Environment';
+      return lang === 'tl' ? 'Bagyo at ulan' : 'Typhoon and Rain';
+    return lang === 'tl' ? 'Init at Panahon' : 'Heat and Weather';
   };
 
   return (
@@ -31,7 +31,8 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex flex-col justify-end p-2 pt-8"
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="fixed lg:absolute inset-0 z-50 flex flex-col justify-end lg:justify-center lg:items-center p-3 lg:p-6"
       style={{
         backgroundColor: 'color-mix(in oklch, #0d192b 50%, transparent)',
       }}
@@ -42,29 +43,29 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
         aria-modal="true"
         aria-label={lang === 'tl' ? article.titleTl : article.titleEn}
         layoutId={`news-card-${article.id}`}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-full rounded-[32px] border flex flex-col overflow-hidden"
+        className="w-full max-w-[660px] max-h-[88dvh] rounded-[12px] border flex flex-col overflow-hidden"
         style={{
-          backgroundColor: preferences.darkMode ? '#192e43' : '#f4f9dc',
+          backgroundColor: 'var(--adlaw-surface)',
           borderColor: 'var(--adlaw-border-strong)',
           boxShadow: '0 20px 48px color-mix(in oklch, #0d192b 35%, transparent)',
         }}
       >
-        <div className="scroll-y no-scrollbar p-6 space-y-4 flex-1">
+        <div className="scroll-y no-scrollbar p-6 space-y-4 flex-1 min-h-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className="px-3 py-1 rounded-xl border type-16 font-bold"
+                className="px-3 py-1 rounded-[8px] type-16 font-bold"
                 style={{
                   backgroundColor: 'var(--adlaw-cta)',
-                  borderColor: 'var(--adlaw-ink)',
                   color: 'var(--adlaw-ink-on-cta)',
                 }}
               >
                 {article.source}
               </span>
               <span
-                className="type-16"
+                className="type-16 font-medium"
                 style={{ color: 'var(--adlaw-ink-muted)' }}
               >
                 {categoryLabel(article.category)}
@@ -74,7 +75,7 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={lang === 'tl' ? 'Isara' : 'Close'}
-              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-[8px] flex items-center justify-center cursor-pointer"
               style={{ color: 'var(--adlaw-ink)' }}
             >
               <XMarkIcon className="w-6 h-6" />
@@ -97,14 +98,25 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
             {lang === 'tl' ? article.dateLabelTl : article.dateLabelEn}
           </div>
 
-          <p
-            className="type-20 font-medium"
-            style={{ color: 'var(--adlaw-ink)' }}
+          <div
+            className="p-4 rounded-[8px] border space-y-2"
+            style={{
+              backgroundColor: 'var(--adlaw-tile)',
+              borderColor: 'var(--adlaw-border)',
+            }}
           >
-            {lang === 'tl' ? article.leadTl : article.leadEn}
-          </p>
+            <div
+              className="type-16 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'Mga Pangunahing Detalye' : 'Key Takeaways'}
+            </div>
+            <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+              {lang === 'tl' ? article.leadTl : article.leadEn}
+            </p>
+          </div>
 
-          <div className="space-y-4 pt-2">
+          <div className="space-y-3 pt-1">
             {(lang === 'tl' ? article.bodyTl : article.bodyEn).map(
               (para, idx) => (
                 <p
@@ -120,7 +132,7 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
         </div>
 
         <div
-          className="p-4 border-t flex items-center justify-between gap-4"
+          className="p-4 border-t flex items-center justify-between gap-4 shrink-0"
           style={{
             backgroundColor: 'var(--adlaw-surface)',
             borderColor: 'var(--adlaw-border)',
@@ -131,7 +143,7 @@ export const NewsArticleModal: React.FC<NewsArticleModalProps> = ({
             onClick={onClose}
             className="adlaw-btn-ghost shrink-0"
           >
-            {lang === 'tl' ? 'Bumalik' : 'Back'}
+            {lang === 'tl' ? 'Isara' : 'Close'}
           </button>
           <a
             href={article.url}

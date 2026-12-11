@@ -7,17 +7,17 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     region: 'Metro Manila',
     places: [
       { name: 'Manila', type: 'city', lat: 14.5995, lng: 120.9842, isTop5: true },
-      { name: 'Quezon City', type: 'city', lat: 14.676, lng: 121.0437 },
-      { name: 'Makati', type: 'city', lat: 14.5547, lng: 121.0244 },
-      { name: 'Pasig', type: 'city', lat: 14.5764, lng: 121.0851 },
-      { name: 'Taguig', type: 'city', lat: 14.5176, lng: 121.0509 },
+      { name: 'Quezon City', type: 'city', lat: 14.676, lng: 121.0437, isTop5: true },
+      { name: 'Makati City', type: 'city', lat: 14.5547, lng: 121.0244 },
+      { name: 'Pasig City', type: 'city', lat: 14.5764, lng: 121.0851 },
+      { name: 'Taguig City', type: 'city', lat: 14.5176, lng: 121.0509 },
       { name: 'Caloocan', type: 'city', lat: 14.6577, lng: 120.984 },
-      { name: 'Parañaque', type: 'city', lat: 14.4793, lng: 121.0198 },
-      { name: 'Pasay', type: 'city', lat: 14.5378, lng: 121.0014 },
+      { name: 'Paranaque City', type: 'city', lat: 14.4793, lng: 121.0198 },
+      { name: 'Pasay City', type: 'city', lat: 14.5378, lng: 121.0014 },
       { name: 'Mandaluyong', type: 'city', lat: 14.5794, lng: 121.0359 },
       { name: 'Marikina', type: 'city', lat: 14.6507, lng: 121.1029 },
       { name: 'Las Piñas', type: 'city', lat: 14.4445, lng: 120.9939 },
-      { name: 'Muntinlupa', type: 'city', lat: 14.4081, lng: 121.0415 },
+      { name: 'Muntinlupa City', type: 'city', lat: 14.4081, lng: 121.0415 },
     ],
   },
   // Luzon (38 provinces)
@@ -102,7 +102,7 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     name: 'Camarines Sur',
     region: 'Luzon',
     places: [
-      { name: 'Naga', type: 'city', lat: 13.6218, lng: 123.1948 },
+      { name: 'Naga City', type: 'city', lat: 13.6218, lng: 123.1948 },
       { name: 'Iriga', type: 'city', lat: 13.4322, lng: 123.4114 },
     ],
   },
@@ -330,9 +330,10 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     region: 'Visayas',
     places: [
       { name: 'Cebu City', type: 'city', lat: 10.3157, lng: 123.8854, isTop5: true },
-      { name: 'Lapu-Lapu', type: 'city', lat: 10.3103, lng: 123.9494 },
-      { name: 'Mandaue', type: 'city', lat: 10.3236, lng: 123.9222 },
-      { name: 'Talisay (Cebu)', type: 'city', lat: 10.2447, lng: 123.8494 },
+      { name: 'Lapu-Lapu City', type: 'city', lat: 10.3103, lng: 123.9494 },
+      { name: 'Mandaue City', type: 'city', lat: 10.3236, lng: 123.9222 },
+      { name: 'Talisay City', type: 'city', lat: 10.2447, lng: 123.8494 },
+      { name: 'Danao City', type: 'city', lat: 10.5214, lng: 124.0272 },
     ],
   },
   {
@@ -409,7 +410,7 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     name: 'Agusan del Norte',
     region: 'Mindanao',
     places: [
-      { name: 'Butuan', type: 'city', lat: 8.9475, lng: 125.5406 },
+      { name: 'Butuan City', type: 'city', lat: 8.9475, lng: 125.5406, isTop5: true },
       { name: 'Cabadbaran', type: 'city', lat: 9.1233, lng: 125.5347 },
     ],
   },
@@ -456,8 +457,8 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     name: 'Davao del Norte',
     region: 'Mindanao',
     places: [
-      { name: 'Tagum', type: 'city', lat: 7.4478, lng: 125.8078 },
-      { name: 'Panabo', type: 'city', lat: 7.3081, lng: 125.6842 },
+      { name: 'Tagum City', type: 'city', lat: 7.4478, lng: 125.8078 },
+      { name: 'Panabo City', type: 'city', lat: 7.3081, lng: 125.6842 },
     ],
   },
   {
@@ -465,7 +466,7 @@ export const PH_PROVINCES: ProvinceEntry[] = [
     region: 'Mindanao',
     places: [
       { name: 'Davao City', type: 'city', lat: 7.1907, lng: 125.4553, isTop5: true },
-      { name: 'Digos', type: 'city', lat: 6.7497, lng: 125.3572 },
+      { name: 'Digos City', type: 'city', lat: 6.7497, lng: 125.3572 },
     ],
   },
   {
@@ -476,7 +477,7 @@ export const PH_PROVINCES: ProvinceEntry[] = [
   {
     name: 'Davao Oriental',
     region: 'Mindanao',
-    places: [{ name: 'Mati', type: 'city', lat: 6.955, lng: 126.2167 }],
+    places: [{ name: 'Mati City', type: 'city', lat: 6.955, lng: 126.2167 }],
   },
   {
     name: 'Dinagat Islands',
