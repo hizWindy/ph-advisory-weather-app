@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
   <rect width="512" height="512" rx="112" fill="#0d192b"/>
   <!-- 8 geometric Filipino sun rays -->
-  <polygon points="256,72 238,136 274,136" fill="#f4f9dc"/>
-  <polygon points="256,440 238,376 274,376" fill="#f4f9dc"/>
-  <polygon points="72,256 136,238 136,274" fill="#f4f9dc"/>
-  <polygon points="440,256 376,238 376,274" fill="#f4f9dc"/>
-  <polygon points="126,126 159,184 184,159" fill="#f4f9dc"/>
-  <polygon points="386,126 328,159 353,184" fill="#f4f9dc"/>
-  <polygon points="386,386 353,328 328,353" fill="#f4f9dc"/>
-  <polygon points="126,386 184,353 159,328" fill="#f4f9dc"/>
+  <polygon points="256,72 238,136 274,136" fill="#fff9e1"/>
+  <polygon points="256,440 238,376 274,376" fill="#fff9e1"/>
+  <polygon points="72,256 136,238 136,274" fill="#fff9e1"/>
+  <polygon points="440,256 376,238 376,274" fill="#fff9e1"/>
+  <polygon points="126,126 159,184 184,159" fill="#fff9e1"/>
+  <polygon points="386,126 328,159 353,184" fill="#fff9e1"/>
+  <polygon points="386,386 353,328 328,353" fill="#fff9e1"/>
+  <polygon points="126,386 184,353 159,328" fill="#fff9e1"/>
   <!-- Speech-bubble sun disc -->
   <path d="M256 156C311.2 156 356 200.8 356 256C356 311.2 311.2 356 256 356C236.2 356 217.8 350.2 202.3 340.3L156 356L171.7 309.7C161.8 294.2 156 275.8 156 256C156 200.8 200.8 156 256 156Z" fill="#d8e96a" stroke="#0d192b" stroke-width="10"/>
   <circle cx="220" cy="256" r="12" fill="#0d192b"/>

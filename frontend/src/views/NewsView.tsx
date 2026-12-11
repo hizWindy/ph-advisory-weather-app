@@ -2,34 +2,56 @@ import React, { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckIcon } from '@heroicons/react/24/outline';
 import { useAdlaw } from '../context/AdlawContext';
-import { NEWS_ITEMS } from '../data/newsData';
 import { NewsCategory } from '../types/adlaw';
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
+import { SkeletonNewsList } from '../components/Skeleton';
+import { OfflineTimeoutCard } from '../components/OfflineBanner';
 
 const CATEGORIES: { key: NewsCategory; labelTl: string; labelEn: string }[] = [
   { key: 'all', labelTl: 'Lahat', labelEn: 'All' },
   {
     key: 'pagasa',
-    labelTl: 'PAGASA Bulletins',
-    labelEn: 'PAGASA Bulletins',
+    labelTl: 'PAGASA Bulletin',
+    labelEn: 'PAGASA Bulletin',
   },
-  { key: 'typhoon', labelTl: 'Bagyo at Ulan', labelEn: 'Typhoon and Rain' },
+  { key: 'typhoon', labelTl: 'Bagyo at ulan', labelEn: 'Typhoon and Rain' },
   {
     key: 'heat',
-    labelTl: 'Init at Kapaligiran',
-    labelEn: 'Heat and Environment',
+    labelTl: 'Init at Panahon',
+    labelEn: 'Heat and Weather',
   },
 ];
 
 export const NewsView: React.FC = () => {
-  const { preferences, setNewsArticleModal } = useAdlaw();
+  const {
+    newsItems,
+    preferences,
+    setNewsArticleModal,
+    isLoading,
+    offlineTimedOut,
+    openLastSavedData,
+  } = useAdlaw();
   const lang = preferences.language;
   const [category, setCategory] = useState<NewsCategory>('all');
 
   const filteredNews = useMemo(() => {
-    if (category === 'all') return NEWS_ITEMS;
-    return NEWS_ITEMS.filter((item) => item.category === category);
-  }, [category]);
+    if (category === 'all') return newsItems;
+    return newsItems.filter((item) => item.category === category);
+  }, [newsItems, category]);
+
+  if (offlineTimedOut) {
+    return (
+      <OfflineTimeoutCard lang={lang} onOpenLastSaved={openLastSavedData} />
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <SkeletonNewsList count={3} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -56,13 +78,17 @@ export const NewsView: React.FC = () => {
               key={c.key}
               type="button"
               onClick={() => setCategory(c.key)}
-              className="adlaw-focus shrink-0 whitespace-nowrap min-h-[44px] px-4 rounded-full type-16 font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="adlaw-focus shrink-0 whitespace-nowrap min-h-[44px] px-4 rounded-[8px] type-16 font-bold inline-flex items-center gap-1.5 cursor-pointer border"
               style={{
-                backgroundColor: active ? 'var(--adlaw-cta)' : 'transparent',
-                color: active ? 'var(--adlaw-ink-on-cta)' : 'var(--adlaw-ink)',
-                border: active
-                  ? '1px solid var(--adlaw-ink)'
-                  : '1px solid transparent',
+                backgroundColor: active
+                  ? 'var(--adlaw-cta)'
+                  : 'var(--adlaw-surface)',
+                color: active
+                  ? 'var(--adlaw-ink-on-cta)'
+                  : 'var(--adlaw-ink)',
+                borderColor: active
+                  ? 'var(--adlaw-cta)'
+                  : 'var(--adlaw-border)',
               }}
             >
               {active && <CheckIcon className="w-4 h-4 shrink-0" />}
@@ -74,18 +100,24 @@ export const NewsView: React.FC = () => {
 
       {/* News Cards */}
       <div className="space-y-4">
-        {filteredNews.map((item) => (
+        {filteredNews.map((item, idx) => (
           <motion.article
             key={item.id}
             layoutId={`news-card-${item.id}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: 0.22,
+              delay: Math.min(idx * 0.03, 0.15),
+              ease: 'easeOut',
+            }}
             className="adlaw-card space-y-3"
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className="inline-block px-3 py-1 rounded-xl border type-16 font-bold"
+                className="inline-block px-3 py-1 rounded-[8px] type-16 font-bold"
                 style={{
                   backgroundColor: 'var(--adlaw-cta)',
-                  borderColor: 'var(--adlaw-ink)',
                   color: 'var(--adlaw-ink-on-cta)',
                 }}
               >

@@ -4,18 +4,23 @@ interface HorizontalScrollStripProps {
   children: React.ReactNode;
   className?: string;
   ariaLabel?: string;
+  alignSelector?: string;
+  alignDependency?: string | number;
 }
 
 /**
- * Reliable horizontal scroll container for both touch and desktop pointer/wheel:
- * - Translates vertical mouse wheel (deltaY) to horizontal scrollLeft when scrollable
- * - Supports mouse drag-to-scroll with a 6px threshold without blocking child clicks
+ * Reliable horizontal scroll container for touch, wheel, and pointer drag:
+ * - Translates vertical mouse wheel (deltaY) to horizontal scrollLeft
+ * - Pointer drag with 6px click-suppression threshold
+ * - Optionally auto-scroll-aligns a matching child element (e.g. [data-now="true"])
  * - Hides scrollbars across all browsers
  */
 export const HorizontalScrollStrip: React.FC<HorizontalScrollStripProps> = ({
   children,
   className = '',
   ariaLabel,
+  alignSelector,
+  alignDependency,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const dragState = useRef<{
@@ -31,7 +36,16 @@ export const HorizontalScrollStrip: React.FC<HorizontalScrollStripProps> = ({
   });
   const suppressClickRef = useRef(false);
 
-  // Non-passive wheel listener so vertical mouse wheel scrolls horizontally smoothly
+  useEffect(() => {
+    if (!alignSelector || !ref.current) return;
+    const container = ref.current;
+    const target = container.querySelector<HTMLElement>(alignSelector);
+    if (target) {
+      const left = Math.max(0, target.offsetLeft - container.offsetLeft);
+      container.scrollTo({ left, behavior: 'smooth' });
+    }
+  }, [alignSelector, alignDependency]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
