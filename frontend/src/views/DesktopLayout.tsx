@@ -211,6 +211,8 @@ export const DesktopLayout: React.FC = () => {
         lang={lang}
         usingCachedData={usingCachedData}
         lastSavedAt={lastSavedAt}
+        isStale={false}
+        staleTime={null}
       />
 
       {/* 16:9 Three-Column Contained Workspace */}
@@ -344,3 +346,5 @@ export const DesktopLayout: React.FC = () => {
     </div>
   );
 };
+
+export default DesktopLayout;

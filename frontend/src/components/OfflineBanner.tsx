@@ -1,27 +1,83 @@
-import React from 'react';
-import { WifiIcon } from '@heroicons/react/24/outline';
+import React, { useEffect, useState } from 'react';
+import { WifiIcon, ClockIcon } from '@heroicons/react/24/outline';
 
 interface OfflineBannerProps {
   lang: 'tl' | 'en';
-  usingCachedData: boolean;
-  lastSavedAt: string | null;
+  usingCachedData?: boolean;
+  lastSavedAt?: string | null;
+  isStale?: boolean;
+  staleTime?: string | null;
+}
+
+function formatSavedTime(raw: string | null | undefined, lang: 'tl' | 'en'): string {
+  if (!raw) return lang === 'tl' ? 'kanina' : 'earlier';
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  return raw;
 }
 
 /**
- * Quiet status indicator when viewing cached snapshot after 1-minute offline fallback.
- * Never renders any manual Offline toggle or manual Refresh button.
+ * Quiet status indicator when offline, viewing cached snapshot, or viewing stale forecast data.
  */
 export const OfflineBanner: React.FC<OfflineBannerProps> = ({
   lang,
-  usingCachedData,
+  usingCachedData = false,
+  lastSavedAt = null,
+  isStale = false,
+  staleTime = null,
 }) => {
-  if (!usingCachedData) return null;
-  const msg =
-    lang === 'tl'
-      ? 'Gamit ang huling naka-save na data'
-      : 'Viewing last saved data';
+  const [browserOffline, setBrowserOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const markOffline = () => setBrowserOffline(true);
+    const markOnline = () => {
+      setBrowserOffline(
+        typeof navigator !== 'undefined' ? !navigator.onLine : false
+      );
+    };
+
+    markOnline();
+    window.addEventListener('offline', markOffline);
+    window.addEventListener('online', markOnline);
+
+    const intervalId = window.setInterval(() => {
+      if (typeof navigator !== 'undefined') {
+        setBrowserOffline(!navigator.onLine);
+      }
+    }, 2000);
+
+    return () => {
+      window.removeEventListener('offline', markOffline);
+      window.removeEventListener('online', markOnline);
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
+  if (!browserOffline && !usingCachedData && !isStale) return null;
+
+  const displayTime = formatSavedTime(staleTime || lastSavedAt, lang);
+
+  const msg = isStale
+    ? lang === 'tl'
+      ? `Forecast mula ${displayTime}, hindi pa updated.`
+      : `Forecast from ${displayTime}, not yet updated.`
+    : browserOffline
+      ? lang === 'tl'
+        ? `Walang Wi-Fi / internet — gamit ang huling naka-save na data (${displayTime})`
+        : `No Wi-Fi / internet — viewing last saved data (${displayTime})`
+      : lang === 'tl'
+        ? `Gamit ang huling naka-save na data (${displayTime})`
+        : `Viewing last saved data (${displayTime})`;
+
   return (
     <div
+      role="status"
       className="flex items-center justify-center gap-2 px-4 py-1.5 border-b shrink-0"
       style={{
         backgroundColor: 'var(--adlaw-surface)',
@@ -29,13 +85,17 @@ export const OfflineBanner: React.FC<OfflineBannerProps> = ({
         color: 'var(--adlaw-ink)',
       }}
     >
-      <WifiIcon className="w-4 h-4 shrink-0" />
+      {isStale ? (
+        <ClockIcon className="w-4 h-4 shrink-0" />
+      ) : (
+        <WifiIcon className="w-4 h-4 shrink-0" />
+      )}
       <p className="type-16 font-medium tabular-nums">{msg}</p>
     </div>
   );
 };
 
-interface OfflineTimeoutCardProps {
+export interface OfflineTimeoutCardProps {
   lang: 'tl' | 'en';
   onOpenLastSaved: () => void;
 }
@@ -58,8 +118,13 @@ export const OfflineTimeoutCard: React.FC<OfflineTimeoutCardProps> = ({
           style={{ color: 'var(--adlaw-ink)' }}
         />
         <div className="space-y-2">
-          <h2 className="type-20 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
-            {lang === 'tl' ? 'Walang internet connection' : 'No internet connection'}
+          <h2
+            className="type-20 font-bold"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {lang === 'tl'
+              ? 'Walang internet connection'
+              : 'No internet connection'}
           </h2>
           <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
             {lang === 'tl'

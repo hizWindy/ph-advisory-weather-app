@@ -22,6 +22,9 @@ import {
 import { DAY_ORDER, getSystemTimeOfDay } from '../utils/weatherHelpers';
 
 const STORAGE_KEY = 'adlaw_pwa_state_v1';
+const API_BASE_URL =
+  (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    ?.VITE_API_URL?.replace(/\/+$/, '') || '';
 
 const DEFAULT_PREFS: UserPreferences = {
   name: '',
@@ -61,6 +64,7 @@ interface PersistedState {
   planner: PlannerConfig;
   customCities: CityWeather[];
   dismissedAlerts: string[];
+  lastSavedAt: string | null;
 }
 
 function loadPersisted(): Partial<PersistedState> {
@@ -73,7 +77,11 @@ function loadPersisted(): Partial<PersistedState> {
   }
 }
 
-interface AdlawContextValue {
+function formatTimeLabel(date: Date): string {
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export interface AdlawContextValue {
   cities: CityWeather[];
   activeCity: CityWeather;
   cityPickerSelected: CityWeather;
@@ -100,6 +108,12 @@ interface AdlawContextValue {
   timeOfDay: TimeOfDay;
   isRefreshing: boolean;
   refreshWeather: () => Promise<void>;
+  usingCachedData: boolean;
+  lastSavedAt: string | null;
+  isStale: boolean;
+  staleTime: string | null;
+  hasError: boolean;
+  setStaleForecast: (stale: boolean, time?: string | null) => void;
   locateNearestCity: () => Promise<CityWeather | null>;
   isSettingsOpen: boolean;
   setIsSettingsOpen: (v: boolean) => void;
@@ -110,7 +124,9 @@ interface AdlawContextValue {
   isPlannerFormOpen: boolean;
   setIsPlannerFormOpen: (v: boolean) => void;
   cityForecastModal: { city: CityWeather; layoutKey: string } | null;
-  setCityForecastModal: (v: { city: CityWeather; layoutKey: string } | null) => void;
+  setCityForecastModal: (
+    v: { city: CityWeather; layoutKey: string } | null
+  ) => void;
   newsArticleModal: NewsItem | null;
   setNewsArticleModal: (v: NewsItem | null) => void;
 }
@@ -133,7 +149,10 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     if (refreshOffset === 0) return merged;
     return merged.map((c, idx) => ({
       ...c,
-      humidity: Math.min(95, Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))),
+      humidity: Math.min(
+        95,
+        Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))
+      ),
     }));
   }, [baseCatalog, customCities, refreshOffset]);
 
@@ -175,6 +194,18 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const [now, setNow] = useState<Date>(() => new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const initialOffline =
+    typeof navigator !== 'undefined' ? !navigator.onLine : false;
+
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(
+    initial.lastSavedAt || formatTimeLabel(new Date())
+  );
+  const [usingCachedData, setUsingCachedData] =
+    useState<boolean>(initialOffline);
+  const [isStale, setIsStale] = useState<boolean>(false);
+  const [staleTime, setStaleTime] = useState<string | null>(null);
+  const [hasError, setHasError] = useState<boolean>(initialOffline);
+
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
@@ -187,7 +218,40 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     null
   );
 
-  // Live clock tick & automatic Day/Afternoon/Night sync
+  const setStaleForecast = useCallback(
+    (stale: boolean, time: string | null = null) => {
+      setIsStale(stale);
+      setStaleTime(stale ? time : null);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleOffline = () => {
+      setUsingCachedData(true);
+      setHasError(true);
+    };
+
+    const handleOnline = () => {
+      setUsingCachedData(false);
+      setHasError(false);
+    };
+
+    if (!navigator.onLine) {
+      handleOffline();
+    }
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
   useEffect(() => {
     const id = window.setInterval(() => {
       const nextNow = new Date();
@@ -203,7 +267,6 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => window.clearInterval(id);
   }, []);
 
-  // Persist to localStorage
   useEffect(() => {
     const state: PersistedState = {
       activeCityId,
@@ -213,6 +276,7 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       planner,
       customCities,
       dismissedAlerts,
+      lastSavedAt,
     };
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -227,6 +291,7 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     planner,
     customCities,
     dismissedAlerts,
+    lastSavedAt,
   ]);
 
   const timeOfDay = useMemo(() => getSystemTimeOfDay(now), [now]);
@@ -304,11 +369,45 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshWeather = useCallback(async () => {
     setIsRefreshing(true);
-    await new Promise((r) => setTimeout(r, 650));
-    setNow(new Date());
-    setRefreshOffset((v) => v + 1);
-    setIsRefreshing(false);
-  }, []);
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setHasError(true);
+        setUsingCachedData(true);
+        return;
+      }
+
+      if (API_BASE_URL) {
+        const res = await fetch(`${API_BASE_URL}/cities`);
+        if (!res.ok) {
+          throw new Error(`Request failed with status ${res.status}`);
+        }
+        const data = (await res.json()) as {
+          stale?: boolean;
+          updated_at_formatted?: string;
+        };
+        if (data.stale) {
+          setStaleForecast(true, data.updated_at_formatted || lastSavedAt);
+        } else {
+          setStaleForecast(false, null);
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 400));
+        setStaleForecast(false, null);
+      }
+
+      const updatedAt = new Date();
+      setNow(updatedAt);
+      setLastSavedAt(formatTimeLabel(updatedAt));
+      setRefreshOffset((v) => v + 1);
+      setUsingCachedData(false);
+      setHasError(false);
+    } catch {
+      setHasError(true);
+      setUsingCachedData(true);
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [lastSavedAt, setStaleForecast]);
 
   const locateNearestCity = useCallback(async (): Promise<CityWeather | null> => {
     if (!('geolocation' in navigator)) return activeCity;
@@ -360,6 +459,12 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       timeOfDay,
       isRefreshing,
       refreshWeather,
+      usingCachedData,
+      lastSavedAt,
+      isStale,
+      staleTime,
+      hasError,
+      setStaleForecast,
       locateNearestCity,
       isSettingsOpen,
       setIsSettingsOpen,
@@ -394,6 +499,12 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       timeOfDay,
       isRefreshing,
       refreshWeather,
+      usingCachedData,
+      lastSavedAt,
+      isStale,
+      staleTime,
+      hasError,
+      setStaleForecast,
       locateNearestCity,
       isSettingsOpen,
       isChatOpen,

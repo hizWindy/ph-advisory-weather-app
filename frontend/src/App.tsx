@@ -40,8 +40,6 @@ const AdlawShell: React.FC = () => {
     setCityForecastModal,
     newsArticleModal,
     setNewsArticleModal,
-    usingCachedData,
-    lastSavedAt,
   } = useAdlaw();
 
   const [isDesktop, setIsDesktop] = useState(
@@ -152,11 +150,13 @@ const AdlawShell: React.FC = () => {
       {/* Scroll-linked Shrinking Top Header + Single-Link PAGASA Disclaimer */}
       <TopChrome compact={scrollY > 24} />
 
-      {/* Quiet Cached-Mode Indicator (when opened via 1-minute offline fallback) */}
+      {/* Quiet Cached-Mode / Stale Forecast Indicator */}
       <OfflineBanner
         lang={lang}
-        usingCachedData={usingCachedData}
-        lastSavedAt={lastSavedAt}
+        usingCachedData={false}
+        lastSavedAt={null}
+        isStale={false}
+        staleTime={null}
       />
 
       {/* Main Scrollable Content Area (4-column rhythm, 16px outer margins) */}
