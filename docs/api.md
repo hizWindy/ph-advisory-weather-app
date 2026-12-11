@@ -7,8 +7,8 @@ The web addresses the frontend calls on the backend. Locally the backend runs at
 | `GET /health` | Service status, UTC timestamp and uptime | Built |
 | `GET /cities` | All supported cities | Built |
 | `GET /cities/{city_id}` | One city, or 404 if the id is unknown | Built |
-| `GET /forecast?city={city_id}` | Hourly and daily forecast for a city | Planned (Week 2) |
-| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Planned (Week 2) |
+| `GET /forecast?city={city_id}` | 7-day forecast summary (`high`, `low`, `max_rain_chance`, `rainy_hours`, `heat_level`) and `stale` flag | Built |
+| `GET /payo?city=...&leave=...&return=...&lang=...` | Advice (payo) for the day or trip | Built |
 
 ## GET /health
 
@@ -88,80 +88,82 @@ An unknown id returns HTTP 404:
 
 ## GET /forecast
 
-Planned for Week 2. `GET /forecast?city=manila`
+`GET /forecast?city=manila`
 
-The example is trimmed to 3 hours and 2 days. The real response covers 7 days: 168 hourly entries and 7 daily entries.
+Returns a 7-day forecast summary for the requested city (`id` or `name` from `cities.json`), plus a `stale` flag indicating whether the forecast data is stale.
+
+- `high` / `low`: Daily maximum and minimum air temperatures (`°C`).
+- `max_rain_chance`: Peak hourly `precipitation_probability` (`%`) for the day.
+- `rainy_hours`: Hourly entries for that date where `precipitation_probability >= 60%`.
+- `heat_level`: Daytime (08:00–17:00) peak feels-like temperature classification (`OK`, `Mag-ingat`, or `Delikado`), or `null` if unavailable.
+- `stale`: `true` if the cached forecast is stale, `false` otherwise.
+
+The example below is trimmed to 2 days; the real response returns up to 7 daily entries.
 
 ```json
 {
-  "latitude": 14.6042,
-  "longitude": 120.9822,
-  "generationtime_ms": 0.1234,
-  "utc_offset_seconds": 28800,
-  "timezone": "Asia/Manila",
-  "timezone_abbreviation": "PST",
-  "elevation": 10.0,
-  "hourly_units": {
-    "time": "iso8601",
-    "temperature_2m": "°C",
-    "relative_humidity_2m": "%",
-    "precipitation_probability": "%",
-    "weather_code": "WMO code",
-    "wind_speed_10m": "km/h"
-  },
-  "hourly": {
-    "time": [
-      "2026-11-13T00:00",
-      "2026-11-13T01:00",
-      "2026-11-13T02:00"
-    ],
-    "temperature_2m": [28.5, 27.9, 27.4],
-    "relative_humidity_2m": [78, 82, 85],
-    "precipitation_probability": [10, 15, 20],
-    "weather_code": [1, 2, 3],
-    "wind_speed_10m": [12.5, 10.1, 9.4]
-  },
-    "daily_units": {
-    "time": "iso8601",
-    "temperature_2m_max": "°C",
-    "temperature_2m_min": "°C",
-    "uv_index_max": "UV Index"
-  },
-  "daily": {
-    "time": [
-      "2026-11-13",
-      "2026-11-14"
-    ],
-    "temperature_2m_max": [32.1, 31.5],
-    "temperature_2m_min": [25.0, 24.8],
-    "uv_index_max": [8.5, 7.9]
-  }
+  "city": "manila",
+  "stale": false,
+  "days": [
+    {
+      "date": "2026-12-02",
+      "high": 31.1,
+      "low": 24.1,
+      "max_rain_chance": 75,
+      "rainy_hours": [
+        {
+          "time": "2026-12-02T14:00",
+          "precipitation_probability": 75
+        }
+      ],
+      "heat_level": "Mag-ingat"
+    },
+    {
+      "date": "2026-12-03",
+      "high": 31.1,
+      "low": 23.4,
+      "max_rain_chance": 35,
+      "rainy_hours": [],
+      "heat_level": "OK"
+    }
+  ]
+}
+```
+
+An unknown city returns HTTP 404:
+
+```json
+{
+  "detail": "City with id or name 'xyz' was not found."
 }
 ```
 
 ## GET /payo
 
-Planned for Week 2. `GET /payo?city=manila&leave=2026-11-15&return=2026-11-18&lang=fil`
+`GET /payo?city=manila&lang=fil&leave=07:00&return=18:00`
+
+Returns a short payo together with the facts used to generate it.
+
+- `city` is required. Accepts a city id (for example `manila`) or city name.
+- `lang` accepts `fil`/`taglish` for Taglish or `en`/`english` for English. It defaults to Taglish.
+- `leave` and `return` are optional `HH:mm` times. ISO 8601 values are also accepted.
+- `source` is `ai` when the configured OpenRouter model succeeds, and `backup` when no key or internet/API/model service is available.
+- The endpoint never exposes an AI or weather-network error page. Weather and AI failures fall back to the backup payo.
 
 ```json
 {
-  "city": "Manila",
-  "travel_window": {
-    "leave": "2026-11-15",
-    "return": "2026-11-18"
-  },
-  "language": "fil",
-  "summary": "Inaasahan ang maulap na kalangitan na may bahagyang pag-ulan sa ilang araw. Magdala ng payong.",
-  "recommendations": [
-    "Magdala ng payong o kapote dahil may tsansa ng pag-ulan sa hapon.",
-    "Ang temperatura ay aabot sa 32°C, kaya magsuot ng magagaang kasuotan.",
-    "Mabuti ang kondisyon para sa paglalakbay sa labas tuwing umaga."
-  ],
-  "weather_highlights": {
-    "max_temperature_avg": 31.8,
-    "min_temperature_avg": 25.2,
-    "dominant_weather_code": 2,
-    "rain_probability_peak": "35%"
+  "text": "Based sa heat level, mag-ingat sa init ngayon. Magdala ng tubig at humanap ng lilim.",
+  "source": "backup",
+  "facts": {
+    "city": "Manila",
+    "date": "2026-12-08",
+    "language": "taglish",
+    "rain_chance_by_hour": [],
+    "leave_time": "07:00",
+    "rain_chance_at_leave_percent": null,
+    "return_time": "18:00",
+    "rain_chance_at_return_percent": null,
+    "heat_level": "OK"
   }
 }
 ```
