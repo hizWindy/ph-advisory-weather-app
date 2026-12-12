@@ -1,0 +1,140 @@
+# DESIGN.md — ADLAW ("Panahon at Payo") v1 Style Guide
+
+Single source of truth for ADLAW's mobile-first PWA (`360 px`–`430 px` viewport). All color pairings pass WCAG AA contrast (`>= 4.5:1`).
+
+---
+
+## 1. Core Colors (60-30-10 System)
+
+| Role | Token | Light Mode | Dark Mode (Auto >6 PM) | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| **Canvas (60%)** | `surface` | `#CAE7DF` (`13.4:1`) | `#0D192B` (`16.3:1`) | Main app background & PWA `theme_color` |
+| **Cards (30%)** | `surface-card` | `#F4F9DC` (`16.3:1`) | `#192E43` | Elevated cards, modals & bottom sheets |
+| **Inner Tiles** | `surface-tile` | `#E2EFE3` | `#033F63` | Nested metric boxes (`Taas/Baba`, `Ulan`, `Hangin`) & inputs |
+| **Primary CTA (10%)** | `accent` | `#FEF0A4` | `#FEDC97` / `#DDF067` | Active nav pills (`#DDF067` night), center Planner button (`#FEDC97`) |
+| **Primary Ink** | `ink-primary` | `#0D192B` | `#F4F9DC` | Headings, temperatures, card borders (`1px`–`1.5px`) |
+| **Muted Text** | `ink-muted` | `#28666E` | `#A6C8C4` | Greetings, timestamps, secondary labels, sub-copy |
+
+---
+
+## 2. Heat Index Tier Colors (WCAG Contrast Verified)
+
+Each tier uses **one locked fill color** paired with **high-contrast ink** so text stays crisp across both light and dark modes:
+
+| Heat Tier | Heat Index Range | Light Fill / Text | Dark Fill / Text | Contrast Ratio | Meaning |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OK** | `< 32°C` | `#E2EFE3` / `#0D192B` (`1px` `#0D192B` border) | `#033F63` / `#F4F9DC` (`1px` `#28666E` border) | **8.4 : 1+** (Pass) | Comfortable / Normal |
+| **Mag-ingat** | `33°C – 41°C` | `#FEF0A4` / `#0D192B` | `#FEF0A4` / `#0D192B` | **14.8 : 1** (Pass) | Caution / High Heat |
+| **Delikado** | `42°C+` | `#800020` / `#FFFFFF` | `#800020` / `#FFFFFF` | **9.8 : 1** (Pass) | Extreme Danger / Heat Stroke Risk |
+
+---
+
+## 3. Typography (`Figtree` / `Satoshi` Fallback)
+
+* **Font Family:** `'Figtree', sans-serif` (Google Fonts geometric stand-in until Satoshi `.woff2` files are added).
+* **Modular Scale:** `16 / 20 / 25 / 31 / 39 px`.
+* **Numbers Rule:** Apply `font-variant-numeric: tabular-nums` (`tabular-nums` in Tailwind) to all temperatures (`31°`), rain `%`, dates, and commute times (`7:00 AM → 6:00 PM`).
+
+| Style | Size | Weight | Line Height | Usage |
+| :--- | :--- | :--- | :--- | :--- |
+| **Display Hero** | `32 px` (mobile) / `39 px` | `800` (ExtraBold) | `36 px` / `44 px` | Current city temperature (`31°`) |
+| **Screen Title** | `25 px` | `700` (Bold) | `30 px` | Top screen headers (*Pumili ng lungsod*, *Planner*, *Klima*, *Balita*) |
+| **Card Title** | `20 px` | `700` (Bold) | `26 px` | Card headers (*Init at alinsangan*, *Payo ngayong araw*, *Ngayong linggo*) |
+| **Body / Payo** | `16 px` | `500` (Medium) | `24 px` (`1.5`) | 2–3 sentence Tagalog/English *Payo* copy & news summaries |
+| **Button / Pill** | `16 px` | `700` (Bold) | `20 px` | Primary buttons, active nav labels |
+| **Caption / Meta** | `14 px` | `500` (Medium) | `20 px` | Single-dot timestamps (`Lun, Dis 7 · 11:14 AM`), PAGASA disclaimer |
+
+---
+
+## 4. Layout & Spacing (`4 / 8 / 16 / 24 / 32 / 48` Scale)
+
+* **Base Mobile Frame:** `360 px` minimum width (`max-w-[430px]` centered on desktop).
+* **Page Side Margins:** `16 px` (`px-4`), plus `96 px` (`pb-24`) bottom padding so content clears the floating pill nav and left chat trigger.
+* **Vertical Card Stack Gap:** `16 px` (`space-y-4`).
+* **Card Inner Padding & Radius Math:** `24 px` (`p-6`) internal padding + `8 px` (`rounded-lg`) inner metric tiles = `32 px` (`rounded-[32px]`) outer card radius. Use `16 px` (`p-4`) padding and `24 px` radius on compact `360 px` viewports.
+* **Inner Tile Gap:** `8 px` (`gap-2`).
+* **Minimum Tap Target:** `44 px` height (`min-h-[44px]`) for all buttons, city rows, and *Alis*/*Uwi* inputs.
+
+---
+
+## 5. Buttons, Cards & Brand Iconography
+
+### Buttons & Interactive Pills
+* **Primary Button / Active Nav Pill:** Fill `#FEF0A4` (light) or `#DDF067` / `#FEDC97` (dark), text `#0D192B`, `1.5px solid #0D192B` border, `border-radius: 9999px` (`rounded-full`), `min-height: 44px`, `padding: 0 20px`.
+* **Center Floating Planner Button:** Circular `48 px` (`w-12 h-12`) button elevated above the pill nav, `#FEF0A4` (light) / `#FEDC97` (dark) fill with `1.5px solid #0D192B` border.
+* **Secondary / Time Picker Button (*Oras ng Alis* / *Oras ng Uwi*):** Fill `#E2EFE3` (light) or `#033F63` (dark), `1px solid #0D192B` (light) / `#28666E` (dark), `border-radius: 16px`, `min-height: 44px`, `padding: 0 16px`.
+
+### Cards & Banners
+* **Standard Card (*Hero*, *Init at alinsangan*, *Payo*, *Planner*, *Balita*):** Fill `#F4F9DC` (light) or `#192E43` (dark), `1px solid #0D192B` (light) / `#28666E` (dark), `border-radius: 32px`, shadow `0 8px 24px rgba(13, 25, 43, 0.08)`.
+* **Severe Weather Advisory Banner:** Dismissible alert card with `#FEF0A4` fill, `1.5px solid #0D192B` border, `#0D192B` text, warning triangle icon, and underlined `"Tingnan ang abiso ng PAGASA"` external link.
+* **Long-Text Auto Layout Rule:** All *Payo* cards MUST use flexible height (`height: auto` / `Hug contents`) so 2–3 sentence Tagalog/English copy wraps cleanly at `360 px` without clipping.
+* **Nested Metric Tile:** Fill `#E2EFE3` (light) or `#033F63` (dark), `border-radius: 8px`, `padding: 12px`.
+
+### Brand Mark & PWA Assets
+* **App Icon:** Geometric 8-ray Filipino sun whose disc doubles as a 3-dot speech bubble of *payo* (`512×512` maskable with `80%` safe zone, `192×192`, `48×48`, and monochrome variants).
+* **Offline Strategy:** `stale-while-revalidate` for forecasts, PAGASA alerts, and news; `cache-first` for fonts, icons, CSS, and JS (`display: standalone`, `background_color: #CAE7DF`).
+
+---
+
+## 6. Mandatory Header & Disclaimer Rules
+
+* **Sticky Top Disclaimer:** `"Hindi opisyal na forecast. Tingnan ang PAGASA."` (Tagalog) or `"Not an official forecast. Check PAGASA."` (English) pinned centered at the very top of every screen (`12 px`–`14 px`, `font-weight: 700`), with **PAGASA** underlined and linking directly to `https://dost.gov.ph`.
+* **Header Bar:** Sun-bubble logo mark on the left (no redundant text title), single-dot live date/time in the center (`Lun, Dis 7 · 11:14 AM`), and circular user Avatar trigger on the right (opening *Settings*, *Dark mode*, and *Wika: Tagalog / English*).
+
+---
+
+## 7. Ready-to-Copy CSS Variables (`src/index.css`)
+
+```css
+@import url('https://googleapis.com');
+@import "tailwindcss";
+
+:root {
+  /* Light Mode (60-30-10) */
+  --adlaw-surface: #CAE7DF;
+  --adlaw-card: #F4F9DC;
+  --adlaw-tile: #E2EFE3;
+  --adlaw-accent: #FEF0A4;
+  --adlaw-ink: #0D192B;
+  --adlaw-muted: #28666E;
+  --adlaw-border: #0D192B;
+
+  /* Heat Tiers (WCAG AA Verified) */
+  --heat-ok-bg: #E2EFE3;
+  --heat-ok-text: #0D192B;
+  --heat-caution-bg: #FEF0A4;
+  --heat-caution-text: #0D192B;
+  --heat-danger-bg: #800020;
+  --heat-danger-text: #FFFFFF;
+}
+
+.dark {
+  /* Stepped Deep-Ocean Dark Mode */
+  --adlaw-surface: #0D192B;
+  --adlaw-card: #192E43;
+  --adlaw-tile: #033F63;
+  --adlaw-accent: #FEDC97;
+  --adlaw-night-lime: #DDF067;
+  --adlaw-ink: #F4F9DC;
+  --adlaw-muted: #A6C8C4;
+  --adlaw-border: #28666E;
+
+  /* Heat Tiers Dark Mode */
+  --heat-ok-bg: #033F63;
+  --heat-ok-text: #F4F9DC;
+}
+
+@layer base {
+  body {
+    font-family: 'Figtree', sans-serif;
+    background-color: var(--adlaw-surface);
+    color: var(--adlaw-ink);
+    transition: background-color 250ms cubic-bezier(0.2, 0, 0, 1),
+                color 250ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+```
