@@ -295,8 +295,10 @@ def test_hourly_rain_increase_uses_first_high_time_without_inventing_activity():
     assert check_payo(text, facts)
 
 
-def test_ai_provider_error_details_are_logged_safely(caplog):
-    from app.ai.payo import make_payo
+def test_ai_provider_error_details_are_logged_safely(caplog, monkeypatch):
+    from app.ai.payo import MODEL_NAME, make_payo
+
+    monkeypatch.setenv("PAYO_PRIMARY_MODEL", MODEL_NAME)
 
     class MissingModel:
         def invoke(self, messages):
@@ -310,7 +312,7 @@ def test_ai_provider_error_details_are_logged_safely(caplog):
 
     assert result["message_source"] == "backup"
     assert "NotFoundResponseError" in caplog.text or "model unavailable" in caplog.text
-    assert "baidu/ernie-5.5-flash-preview:free" in caplog.text
+    assert MODEL_NAME in caplog.text
     assert "[REDACTED]" in caplog.text
     assert "THIS-MUST-NOT-LEAK" not in caplog.text
 

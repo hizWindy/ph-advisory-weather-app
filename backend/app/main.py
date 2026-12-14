@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel, Field
 
-from ai.advice import make_payo
+from app.ai.payo import make_payo
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
 
