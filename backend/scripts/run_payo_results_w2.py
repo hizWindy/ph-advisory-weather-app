@@ -84,7 +84,7 @@ def _parse_facts(section: str, sample_number: str) -> dict[str, Any]:
     return facts
 
 
-def load_sample_cases(path: Path = DEFAULT_SAMPLES) -> list[SampleCase]:
+def load_sample_cases(path: Path = DEFAULT_SAMPLES, *, case_numbers: list[str] | None = None) -> list[SampleCase]:
     """Load all numbered Case 01..10 facts blocks from samples.md."""
     if not path.is_file():
         raise FileNotFoundError(f"Samples file not found: {path}")
@@ -106,12 +106,13 @@ def load_sample_cases(path: Path = DEFAULT_SAMPLES) -> list[SampleCase]:
 
     expected = [f"{n:02d}" for n in range(1, 11)]
     actual = [case.number for case in cases]
-    if actual != expected:
-        raise ValueError(
-            "Expected exactly 10 sample cases numbered 01–10 in order; "
-            f"found: {', '.join(actual) if actual else '(none)'}"
-        )
-    return cases
+    if len(actual) < 10 or actual != [f"{n:02d}" for n in range(1, len(actual) + 1)]:
+        raise ValueError(f"Expected consecutive sample cases starting at 01, including 01–10; found {actual}")
+    selected = expected if case_numbers is None else case_numbers
+    if not selected or len(set(selected)) != len(selected) or any(n not in actual for n in selected):
+        raise ValueError(f"Invalid or duplicate case selection: {selected}")
+    by_number = {case.number: case for case in cases}
+    return [by_number[n] for n in selected]
 
 
 def _manila_now() -> str:
@@ -130,7 +131,7 @@ def _safe_markdown(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def build_report(results: list[RunResult], total_calls: int, started_at: str, finished: bool) -> str:
+def build_report(results: list[RunResult], total_calls: int, started_at: str, finished: bool, report_title: str = "Payo run results – Week 2 (Ticket #59)") -> str:
     valid = [item for item in results if item.status == "completed"]
     ai_results = [item for item in valid if item.message_source == "ai"]
     backup_results = [item for item in valid if item.message_source == "backup"]
@@ -149,7 +150,7 @@ def build_report(results: list[RunResult], total_calls: int, started_at: str, fi
     )
 
     lines = [
-        "# Payo run results – Week 2 (Ticket #59)",
+        f"# {report_title}",
         "",
         f"**Started:** {started_at}  ",
         f"**Last updated:** {_manila_now()}  ",
@@ -237,6 +238,7 @@ def execute_run(
     generator: Callable[[Mapping[str, Any]], Any],
     output_path: Path,
     delay_seconds: float = 3.2,
+    report_title: str = "Payo run results – Week 2 (Ticket #59)",
 ) -> list[RunResult]:
     total = len(cases) * len(LANGUAGES)
     started_at = _manila_now()
@@ -290,7 +292,7 @@ def execute_run(
                 root_logger.removeHandler(handler)
 
             # Incrementally save the report so completed runs survive interruption.
-            _atomic_write(output_path, build_report(results, total, started_at, False))
+            _atomic_write(output_path, build_report(results, total, started_at, False, report_title))
             latest = results[-1]
             print(
                 f"[{len(results):02d}/{total}] Case {latest.sample_number} "
@@ -302,7 +304,7 @@ def execute_run(
             if delay_seconds > 0 and not is_last:
                 time.sleep(delay_seconds)
 
-    _atomic_write(output_path, build_report(results, total, started_at, True))
+    _atomic_write(output_path, build_report(results, total, started_at, True, report_title))
     return results
 
 
@@ -319,10 +321,14 @@ def main() -> int:
     parser.add_argument("--samples", type=Path, default=DEFAULT_SAMPLES, help="Path to backend/ai/samples.md")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Report path; default is docs/payo-results-w2.md")
     parser.add_argument("--delay-seconds", type=float, default=3.2, help="Delay between calls (default: 3.2 seconds; set 0 to disable)")
+    parser.add_argument("--cases", help="Comma-separated case numbers; default 01–10")
+    parser.add_argument("--title", default=None, help="Optional report heading")
     args = parser.parse_args()
+    if args.cases and args.output.resolve() == DEFAULT_OUTPUT.resolve():
+        parser.error("--cases requires a separate --output path to preserve the Week 2 report")
 
     try:
-        cases = load_sample_cases(args.samples)
+        cases = load_sample_cases(args.samples, case_numbers=[n.strip().zfill(2) for n in args.cases.split(",")] if args.cases else None)
     except Exception as exc:
         print(f"Configuration error: {exc}", file=sys.stderr)
         return 2
@@ -344,7 +350,7 @@ def main() -> int:
         print(f"Could not import make_payo: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 
-    results = execute_run(cases, make_payo, args.output, max(0.0, args.delay_seconds))
+    results = execute_run(cases, make_payo, args.output, max(0.0, args.delay_seconds), args.title or ("Payo selected case results" if args.cases else "Payo run results – Week 2 (Ticket #59)"))
     completed = sum(item.status == "completed" for item in results)
     backups = sum(item.status == "completed" and item.message_source == "backup" for item in results)
     errors = sum(item.status == "error" for item in results)
