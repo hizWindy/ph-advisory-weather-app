@@ -1,0 +1,429 @@
+{
+  "info": {
+    "_postman_id": "a7f3c8e1-4b2d-4e9a-9c1f-3d8b7e6a5c10",
+    "name": "PH Weather Advisory API",
+    "description": "Postman collection for the PH Weather Advisory backend API based on docs/api.md. Uses a {{baseUrl}} collection variable (default: http://127.0.0.1:8000).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000",
+      "type": "string"
+    },
+    {
+      "key": "cityId",
+      "value": "manila",
+      "type": "string"
+    },
+    {
+      "key": "unknownCityId",
+      "value": "unknown-city-404",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "GET /health",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Health response has fields from docs/api.md (status, timestamp, uptime)', function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data).to.have.property('status');",
+              "    pm.expect(data).to.have.property('timestamp');",
+              "    pm.expect(data).to.have.property('uptime');",
+              "    pm.expect(data.status).to.eql('healthy');",
+              "    pm.expect(data.timestamp).to.be.a('string');",
+              "    pm.expect(data.uptime).to.be.a('number');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Check backend service health, UTC timestamp, and uptime."
+      },
+      "response": []
+    },
+    {
+      "name": "GET /cities",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response contains non-empty cities list', function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data).to.have.property('cities');",
+              "    pm.expect(data.cities).to.be.an('array').that.is.not.empty;",
+              "});",
+              "",
+              "pm.test('City object has core fields (id, name, latitude, longitude, timezone)', function () {",
+              "    const data = pm.response.json();",
+              "    const city = data.cities[0];",
+              "    pm.expect(city).to.have.property('id');",
+              "    pm.expect(city).to.have.property('name');",
+              "    pm.expect(city).to.have.property('latitude');",
+              "    pm.expect(city).to.have.property('longitude');",
+              "    pm.expect(city).to.have.property('timezone');",
+              "});",
+              "",
+              "pm.test('City object has country and elevation from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    const city = data.cities[0];",
+              "    pm.expect(city).to.have.property('country');",
+              "    pm.expect(city).to.have.property('elevation');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/cities",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "cities"
+          ]
+        },
+        "description": "Return the list of supported Philippine cities."
+      },
+      "response": []
+    },
+    {
+      "name": "GET /cities/{id}",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('City object matches requested id and has core fields', function () {",
+              "    const data = pm.response.json();",
+              "    const expectedId = pm.collectionVariables.get('cityId') || 'manila';",
+              "    pm.expect(data).to.have.property('id', expectedId);",
+              "    pm.expect(data).to.have.property('name');",
+              "    pm.expect(data).to.have.property('latitude');",
+              "    pm.expect(data).to.have.property('longitude');",
+              "    pm.expect(data).to.have.property('timezone');",
+              "});",
+              "",
+              "pm.test('City object has country and elevation from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data).to.have.property('country');",
+              "    pm.expect(data).to.have.property('elevation');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/cities/:id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "cities",
+            ":id"
+          ],
+          "variable": [
+            {
+              "key": "id",
+              "value": "{{cityId}}",
+              "description": "City ID slug (e.g., manila, cebu-city, davao-city)"
+            }
+          ]
+        },
+        "description": "Return metadata for a specific city by ID."
+      },
+      "response": []
+    },
+    {
+      "name": "GET /cities/{id} (Unknown City - 404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404 for an unknown city', function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test('Error response includes detail message', function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data).to.have.property('detail');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/cities/:id",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "cities",
+            ":id"
+          ],
+          "variable": [
+            {
+              "key": "id",
+              "value": "{{unknownCityId}}",
+              "description": "Unknown city ID expected to return HTTP 404"
+            }
+          ]
+        },
+        "description": "Verify that requesting an unknown city returns HTTP 404."
+      },
+      "response": []
+    },
+    {
+      "name": "GET /forecast",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Forecast response has top-level fields from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    const topFields = [",
+              "        'latitude',",
+              "        'longitude',",
+              "        'generationtime_ms',",
+              "        'utc_offset_seconds',",
+              "        'timezone',",
+              "        'timezone_abbreviation',",
+              "        'elevation',",
+              "        'hourly_units',",
+              "        'hourly',",
+              "        'daily_units',",
+              "        'daily'",
+              "    ];",
+              "    topFields.forEach(function (field) {",
+              "        pm.expect(data).to.have.property(field);",
+              "    });",
+              "});",
+              "",
+              "pm.test('Hourly units and hourly arrays from docs/api.md exist', function () {",
+              "    const data = pm.response.json();",
+              "    const hourlyFields = [",
+              "        'time',",
+              "        'temperature_2m',",
+              "        'relative_humidity_2m',",
+              "        'precipitation_probability',",
+              "        'weather_code',",
+              "        'wind_speed_10m'",
+              "    ];",
+              "    hourlyFields.forEach(function (field) {",
+              "        pm.expect(data.hourly_units).to.have.property(field);",
+              "        pm.expect(data.hourly).to.have.property(field);",
+              "        pm.expect(data.hourly[field]).to.be.an('array');",
+              "    });",
+              "});",
+              "",
+              "pm.test('Daily units and daily arrays from docs/api.md exist', function () {",
+              "    const data = pm.response.json();",
+              "    const dailyFields = [",
+              "        'time',",
+              "        'temperature_2m_max',",
+              "        'temperature_2m_min',",
+              "        'uv_index_max'",
+              "    ];",
+              "    dailyFields.forEach(function (field) {",
+              "        pm.expect(data.daily_units).to.have.property(field);",
+              "        pm.expect(data.daily).to.have.property(field);",
+              "        pm.expect(data.daily[field]).to.be.an('array');",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/forecast?city={{cityId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "forecast"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "{{cityId}}",
+              "description": "City ID slug (e.g., manila)"
+            }
+          ]
+        },
+        "description": "Retrieve hourly and daily weather forecast for a city."
+      },
+      "response": []
+    },
+    {
+      "name": "GET /payo",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Payo response has top-level fields from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    const topFields = [",
+              "        'city',",
+              "        'travel_window',",
+              "        'language',",
+              "        'summary',",
+              "        'recommendations',",
+              "        'weather_highlights'",
+              "    ];",
+              "    topFields.forEach(function (field) {",
+              "        pm.expect(data).to.have.property(field);",
+              "    });",
+              "    pm.expect(data.recommendations).to.be.an('array').that.is.not.empty;",
+              "});",
+              "",
+              "pm.test('Payo travel_window has leave and return fields from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    pm.expect(data.travel_window).to.have.property('leave');",
+              "    pm.expect(data.travel_window).to.have.property('return');",
+              "});",
+              "",
+              "pm.test('Payo weather_highlights has fields from docs/api.md', function () {",
+              "    const data = pm.response.json();",
+              "    const highlightFields = [",
+              "        'max_temperature_avg',",
+              "        'min_temperature_avg',",
+              "        'dominant_weather_code',",
+              "        'rain_probability_peak'",
+              "    ];",
+              "    highlightFields.forEach(function (field) {",
+              "        pm.expect(data.weather_highlights).to.have.property(field);",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/payo?city={{cityId}}&leave=2026-11-15&return=2026-11-18&lang=fil",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "payo"
+          ],
+          "query": [
+            {
+              "key": "city",
+              "value": "{{cityId}}",
+              "description": "City ID slug (e.g., manila)"
+            },
+            {
+              "key": "leave",
+              "value": "2026-11-15",
+              "description": "Leave date in YYYY-MM-DD format"
+            },
+            {
+              "key": "return",
+              "value": "2026-11-18",
+              "description": "Return date in YYYY-MM-DD format"
+            },
+            {
+              "key": "lang",
+              "value": "fil",
+              "description": "Language code (e.g., fil)"
+            }
+          ]
+        },
+        "description": "Retrieve AI weather advice (payo) for a city and travel window."
+      },
+      "response": []
+    }
+  ]
+}
