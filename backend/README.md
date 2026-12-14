@@ -202,6 +202,51 @@ Run these from `backend/` with the virtual environment active.
 | `python ai/try_models.py --dry-run` | Checks the AI model comparison setup without calling OpenRouter |
 | `python ai/try_models.py` | Compares OpenRouter models and writes `docs/model-comparison.md` (needs `OPENROUTER_API_KEY` in `.env`) |
 
+### Demo Reset (Ticket #81)
+
+The Demo Reset script automates the initial database setup and forecast initialization for the Payong Adlaw Weather App.
+
+It prepares the PostgreSQL database, loads the Philippine cities, and retrieves weather forecasts for all registered cities.
+
+#### Prerequisites
+
+- Docker Desktop installed and running.
+- Python installed.
+- Required Python dependencies installed.
+- Project `.env` file configured.
+- PostgreSQL credentials configured.
+
+#### Run the Demo Reset Script
+
+From the project root directory, execute:
+
+```powershell
+python backend/scripts/demo_reset.py
+```
+
+#### Automated Operations
+
+The script performs the following operations:
+
+1. Starts the PostgreSQL Docker service.
+2. Waits until the database is ready.
+3. Creates the required database tables using `backend/db/schema.sql`.
+4. Loads Philippine cities using `backend/scripts/seed_cities.py`.
+5. Refreshes forecasts for all registered cities using `backend/app/data/refresh_all.py`.
+6. Verifies the city and forecast records.
+7. Displays the final execution status and total execution time.
+
+#### Expected Result
+
+After successful execution:
+
+- All configured Philippine cities are registered in the database.
+- Forecast records are available for all registered cities.
+- Database initialization completes without errors.
+- Total execution time is under five minutes.
+
+**Note:** The script does not delete existing database records or Docker volumes.
+
 ---
 
 ## Directory Structure

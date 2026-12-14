@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel, Field
 
-from ai.advice import make_payo
+from app.ai.payo import make_payo
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
 
@@ -28,6 +28,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
+MANILA_TZ = ZoneInfo("Asia/Manila")
 logger = logging.getLogger(__name__)
 
 # FastAPI application initialization
@@ -278,6 +279,14 @@ def _normalize_language(lang: Optional[str]) -> str:
     raise HTTPException(status_code=422, detail="Unsupported language.")
 
 
+def _parse_iso_datetime_to_manila(value: str) -> datetime:
+    normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+    parsed = datetime.fromisoformat(normalized)
+    if parsed.tzinfo is not None:
+        return parsed.astimezone(MANILA_TZ)
+    return parsed
+
+
 def _parse_optional_time(value: Optional[str]) -> Optional[str]:
     if not value:
         return None
@@ -286,7 +295,7 @@ def _parse_optional_time(value: Optional[str]) -> Optional[str]:
         raise HTTPException(status_code=422, detail="Time values must not be blank.")
     if len(text) >= 16 and "T" in text:
         try:
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            parsed = _parse_iso_datetime_to_manila(text)
         except ValueError as exc:
             raise HTTPException(
                 status_code=422,
@@ -377,12 +386,10 @@ def get_payo(
     leave_time = _parse_optional_time(leave)
     return_time = _parse_optional_time(return_)
 
-    date = datetime.now(ZoneInfo("Asia/Manila")).strftime("%Y-%m-%d")
+    date = datetime.now(MANILA_TZ).strftime("%Y-%m-%d")
     for time_value in (leave, return_):
         if time_value and "T" in time_value:
-            date = datetime.fromisoformat(
-                time_value.strip().replace("Z", "+00:00")
-            ).strftime("%Y-%m-%d")
+            date = _parse_iso_datetime_to_manila(time_value.strip()).strftime("%Y-%m-%d")
             break
 
     hourly: dict[str, Any] = {}

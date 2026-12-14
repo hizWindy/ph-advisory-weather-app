@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -7,12 +8,26 @@ from fastapi.testclient import TestClient
 from unittest.mock import patch
 
 from app import forecast as forecast_service
+from app.ai import payo as payo_service
 from app.main import app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 CITIES_FILE = BACKEND_DIR / "data" / "cities.json"
 
 client = TestClient(app)
+
+
+class FakeModel:
+    def __init__(self, content):
+        self.content = content
+        self.calls = []
+
+    def invoke(self, messages):
+        self.calls.append(messages)
+        return SimpleNamespace(
+            content=self.content,
+            response_metadata={"finish_reason": "stop"},
+        )
 
 
 def test_root_endpoint():
@@ -26,6 +41,11 @@ def test_root_endpoint():
     assert data["forecast"] == "/forecast"
 
 
+def test_root_rejects_non_get_method():
+    response = client.post("/")
+    assert response.status_code == 405
+
+
 def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
@@ -35,6 +55,11 @@ def test_health_endpoint():
     assert "uptime" in data
     assert isinstance(data["uptime"], int)
     assert data["uptime"] >= 0
+
+
+def test_health_rejects_non_get_method():
+    response = client.post("/health")
+    assert response.status_code == 405
 
 
 def test_cities_endpoint():
@@ -57,6 +82,18 @@ def test_cities_endpoint():
     assert "name" in first_city
     assert "latitude" in first_city
     assert "longitude" in first_city
+
+
+def test_cities_endpoint_missing_city_file_returns_500(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        "app.main.CITIES_FILE",
+        tmp_path / "missing-cities.json",
+    )
+
+    response = client.get("/cities")
+
+    assert response.status_code == 500
+    assert "Cities configuration file not found" in response.json()["detail"]
 
 
 def test_city_by_id():
@@ -110,6 +147,29 @@ def test_forecast_endpoint_returns_seven_days_and_stale(monkeypatch):
         ],
         "heat_level": "Mag-ingat",
     }
+
+
+def test_forecast_endpoint_uses_manila_sample_data(monkeypatch):
+    sample = json.loads(
+        (BACKEND_DIR / "data" / "samples" / "manila.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    monkeypatch.setattr(
+        forecast_service.fetch_forecast_script,
+        "get_forecast",
+        lambda city_id: {"hourly": sample["hourly"], "stale": False},
+        raising=False,
+    )
+
+    response = client.get("/forecast?city=manila")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["city"] == "manila"
+    assert data["stale"] is False
+    assert [day["date"] for day in data["days"]] == sample["daily"]["time"]
+    assert len(data["days"]) == 7
 
 
 def test_forecast_endpoint_unknown_city_returns_404():
@@ -264,7 +324,8 @@ def test_payo_blank_city_returns_422(monkeypatch):
 
 
 def test_payo_taglish_no_key_returns_backup(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+
     with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
         response = client.get("/payo", params={
             "city": "manila",
@@ -284,8 +345,57 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
     assert data["facts"]["return_time"] == "18:00"
 
 
+def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
+    sample = json.loads(
+        (BACKEND_DIR / "data" / "samples" / "manila.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    fake_model = FakeModel(
+        "Magdala ng payong kung lalabas ka. Mag-ingat sa init ngayon."
+    )
+    captured_facts = []
+
+    monkeypatch.setattr(
+        "app.main._get_hourly_forecast",
+        lambda city: sample["hourly"],
+    )
+
+    def make_payo_with_fake_model(facts):
+        captured_facts.append(facts)
+        return payo_service.make_payo(facts, model=fake_model)
+
+    monkeypatch.setattr("app.main.make_payo", make_payo_with_fake_model)
+
+    response = client.get(
+        "/payo",
+        params={
+            "city": "manila",
+            "lang": "fil",
+            "leave": "2026-12-02T07:00",
+            "return": "2026-12-02T18:00",
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["source"] == "ai"
+    assert data["text"] == fake_model.content
+    assert data["facts"]["city"] == "Manila"
+    assert data["facts"]["date"] == "2026-12-02"
+    assert data["facts"]["rain_chance_at_leave_percent"] == sample["hourly"][
+        "precipitation_probability"
+    ][7]
+    assert data["facts"]["rain_chance_at_return_percent"] == sample["hourly"][
+        "precipitation_probability"
+    ][18]
+    assert captured_facts == [data["facts"]]
+    assert len(fake_model.calls) == 1
+
+
 def test_payo_english_no_key_returns_backup(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    
     with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
         response = client.get("/payo", params={"city": "cebu-city", "lang": "en"})
 
@@ -295,17 +405,54 @@ def test_payo_english_no_key_returns_backup(monkeypatch):
     assert data["facts"]["language"] == "english"
 
 
-def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_path):
+def test_payo_unknown_city_returns_404():
+    response = client.get("/payo", params={"city": "atlantis"})
+    assert response.status_code == 404
+    assert response.json()["detail"] == "City 'atlantis' was not found."
+
+
+def test_payo_converts_non_manila_iso_offsets_to_manila_time(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+
+    with patch("app.main._get_hourly_forecast", return_value={}):
+        utc_response = client.get(
+            "/payo",
+            params={
+                "city": "manila",
+                "leave": "2026-12-02T23:00:00Z",
+                "return": "2026-12-03T10:30:00+09:00",
+            },
+        )
+        assert utc_response.status_code == 200
+        utc_facts = utc_response.json()["facts"]
+        assert utc_facts["date"] == "2026-12-03"
+        assert utc_facts["leave_time"] == "07:00"
+        assert utc_facts["return_time"] == "09:30"
+
+        naive_response = client.get(
+            "/payo",
+            params={
+                "city": "manila",
+                "leave": "2026-12-02T07:00",
+                "return": "2026-12-02T18:00+08:00",
+            },
+        )
+        assert naive_response.status_code == 200
+        naive_facts = naive_response.json()["facts"]
+        assert naive_facts["date"] == "2026-12-02"
+        assert naive_facts["leave_time"] == "07:00"
+        assert naive_facts["return_time"] == "18:00"
+
+
+def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_path, caplog):
+    import logging
     import sys
     import types
 
     from ai import advice
+    from app.ai import payo as payo_module
 
     captured = {}
-
-    class FakeMessage:
-        def __init__(self, content):
-            self.content = content
 
     class FakeChatOpenRouter:
         def __init__(self, **kwargs):
@@ -314,27 +461,35 @@ def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_pa
         def invoke(self, messages):
             raise RuntimeError("provider failed with sk-or-v1-this-must-not-leak")
 
-    messages_module = types.ModuleType("langchain_core.messages")
-    messages_module.HumanMessage = FakeMessage
-    messages_module.SystemMessage = FakeMessage
-    core_module = types.ModuleType("langchain_core")
-    core_module.messages = messages_module
     openrouter_module = types.ModuleType("langchain_openrouter")
     openrouter_module.ChatOpenRouter = FakeChatOpenRouter
 
-    monkeypatch.setitem(sys.modules, "langchain_core", core_module)
-    monkeypatch.setitem(sys.modules, "langchain_core.messages", messages_module)
     monkeypatch.setitem(sys.modules, "langchain_openrouter", openrouter_module)
-    monkeypatch.setattr(advice, "PROMPT_FILE", tmp_path / "prompt.md")
-    advice.PROMPT_FILE.write_text("test prompt", encoding="utf-8")
+    monkeypatch.setattr(payo_module, "load_dotenv", lambda **kwargs: None)
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("## System prompt\n```text\ntest prompt\n```\n", encoding="utf-8")
+    monkeypatch.setattr(payo_module, "PROMPT_FILE", prompt_file)
     monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")
-    monkeypatch.setenv("OPENROUTER_MODEL", "test-model")
+    monkeypatch.setenv("PAYO_PRIMARY_MODEL", "test-model")
+    monkeypatch.setenv("PAYO_SECONDARY_MODEL", "")
 
-    with patch("ai.advice.logger.warning") as log_warning:
-        result = advice.make_payo({"language": "taglish", "heat_level": "OK"})
+    facts = {
+        "city": "Manila",
+        "date": "2026-12-02",
+        "language": "taglish",
+        "rain_chance_by_hour": [],
+        "leave_time": None,
+        "rain_chance_at_leave_percent": None,
+        "return_time": None,
+        "rain_chance_at_return_percent": None,
+        "heat_level": "OK",
+    }
+
+    with caplog.at_level(logging.WARNING):
+        result = advice.make_payo(facts)
 
     assert result["message_source"] == "backup"
     assert result["payo"]
     assert captured["timeout"] == 10_000
-    assert "sk-or-v1-this-must-not-leak" not in str(log_warning.call_args)
+    assert "sk-or-v1-this-must-not-leak" not in caplog.text
 
