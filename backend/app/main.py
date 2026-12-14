@@ -2,10 +2,10 @@ import json
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import httpx
 from pydantic import BaseModel, Field
 
-from ai.advice import make_payo
+from app.ai.payo import make_payo
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
 from app.rules import is_rainy
@@ -271,34 +271,60 @@ def _normalize_language(lang: Optional[str]) -> str:
     return "english" if value in {"en", "eng", "english"} else "taglish"
 
 
-def _parse_optional_time(value: Optional[str]) -> Optional[str]:
+_TRAVEL_TIME_ERROR_DETAIL = (
+    "leave and return must be valid HH:mm times or ISO 8601 date-times."
+)
+
+
+def _manila_tz() -> tzinfo:
+    """Return Asia/Manila timezone, falling back to fixed UTC+8 if tzdata is missing."""
+    try:
+        return ZoneInfo("Asia/Manila")
+    except ZoneInfoNotFoundError:
+        return timezone(timedelta(hours=8), name="Asia/Manila")
+
+
+def _parse_optional_travel_input(
+    value: Optional[str],
+    manila_tz: Optional[tzinfo] = None,
+) -> tuple[Optional[str], Optional[str]]:
+    """Parse an optional leave/return parameter into (YYYY-MM-DD, HH:mm) in Asia/Manila."""
     if value is None:
-        return None
+        return None, None
     text = value.strip()
+    if not text:
+        return None, None
     if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", text):
-        return text
+        return None, text
     if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
         try:
             datetime.fromisoformat(text)
         except ValueError as exc:
             raise HTTPException(
                 status_code=422,
-                detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
+                detail=_TRAVEL_TIME_ERROR_DETAIL,
             ) from exc
-        return None
+        return text, None
+    if "T" not in text and "t" not in text and " " not in text:
+        raise HTTPException(
+            status_code=422,
+            detail=_TRAVEL_TIME_ERROR_DETAIL,
+        )
+    iso_text = f"{text[:-1]}+00:00" if text.endswith(("Z", "z")) else text
     try:
-        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(iso_text)
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
+            detail=_TRAVEL_TIME_ERROR_DETAIL,
         ) from exc
-    if "T" not in text and " " not in text:
-        raise HTTPException(
-            status_code=422,
-            detail="leave and return must be valid HH:mm times or ISO 8601 date-times.",
-        )
-    return parsed.strftime("%H:%M")
+    if parsed.tzinfo is not None:
+        parsed = parsed.astimezone(manila_tz or _manila_tz())
+    return parsed.strftime("%Y-%m-%d"), parsed.strftime("%H:%M")
+
+
+def _parse_optional_time(value: Optional[str]) -> Optional[str]:
+    return _parse_optional_travel_input(value)[1]
 
 
 def _hour_value(hourly: dict[str, Any], date: str, time: str, key: str) -> Any:
@@ -373,16 +399,13 @@ def get_payo(
 
     `leave` and `return` accept an HH:mm time (or an ISO datetime from Week 3 clients).
     """
+    manila_tz = _manila_tz()
     city_info = _resolve_city(city)
     language = _normalize_language(lang)
-    leave_time = _parse_optional_time(leave)
-    return_time = _parse_optional_time(return_)
+    leave_date, leave_time = _parse_optional_travel_input(leave, manila_tz)
+    return_date, return_time = _parse_optional_travel_input(return_, manila_tz)
 
-    date = datetime.now(ZoneInfo("Asia/Manila")).strftime("%Y-%m-%d")
-    if leave and len(leave.strip()) >= 10 and "-" in leave.strip()[:10]:
-        date = leave.strip()[:10]
-    elif return_ and len(return_.strip()) >= 10 and "-" in return_.strip()[:10]:
-        date = return_.strip()[:10]
+    date = leave_date or return_date or datetime.now(manila_tz).strftime("%Y-%m-%d")
 
     hourly: dict[str, Any] = {}
     try:
