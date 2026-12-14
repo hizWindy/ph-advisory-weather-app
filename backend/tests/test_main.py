@@ -315,7 +315,7 @@ def test_payo_returns_rain_chance_and_rainy_flags_for_travel_times(monkeypatch):
         "precipitation_probability": [59, 60],
         "apparent_temperature": [30, 30],
     }
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setattr("app.main._get_hourly_forecast", lambda city: hourly)
 
     response = client.get(
@@ -335,7 +335,7 @@ def test_payo_accepts_iso_datetime_travel_times(monkeypatch):
     from datetime import datetime
 
     today = datetime.now(_manila_tz()).strftime("%Y-%m-%d")
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setattr(
         "app.main._get_hourly_forecast",
         lambda city: {
@@ -356,12 +356,12 @@ def test_payo_accepts_iso_datetime_travel_times(monkeypatch):
 
 
 def test_payo_converts_non_manila_iso_offsets_to_asia_manila(monkeypatch):
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
     monkeypatch.setattr(
         "app.main._get_hourly_forecast",
         lambda city: {
             "time": [
-                "2026-11-16T15:00",
+                "2026-11-17T15:00",
                 "2026-11-16T23:00",
                 "2026-11-17T01:00",
             ],
@@ -370,13 +370,13 @@ def test_payo_converts_non_manila_iso_offsets_to_asia_manila(monkeypatch):
         },
     )
 
-    # 15:00Z is 23:00 in Asia/Manila (+08:00); 14:00+07:00 is 15:00 in Manila.
+    # 15:00Z is 23:00 in Asia/Manila (+08:00); 14:00+07:00 the next day is 15:00 in Manila.
     response = client.get(
         "/payo",
         params={
             "city": "manila",
             "leave": "2026-11-16T15:00:00Z",
-            "return": "2026-11-16T14:00:00+07:00",
+            "return": "2026-11-17T14:00:00+07:00",
         },
     )
 

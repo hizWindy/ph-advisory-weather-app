@@ -18,6 +18,8 @@
 
 The rainy flag is `true` when the associated rain chance is at least 60%, `false` when it is below 60%, and `null` when the rain chance is unavailable.
 
+`date` represents the departure day when supplied, otherwise the return day or current Manila day. The two travel rain values are looked up on their respective resolved dates; the v1 payload retains clock times only. Day-level hourly rain and heat do not summarize an entire multi-day trip. Missing or invalid travel-hour probabilities are `null`, as are their flags.
+
 ### `HourlyRainChance`
 
 | Field | Type | Example |
