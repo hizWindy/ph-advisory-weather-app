@@ -1,10 +1,12 @@
 {
     "latitude": 10.29877,
     "longitude": 123.84886,
+
     "generationtime_ms": 185.93668937683105,
     "utc_offset_seconds": 28800,
     "timezone": "Asia/Manila",
     "timezone_abbreviation": "GMT+8",
+
     "elevation": 43,
     "hourly_units": {
         "time": "iso8601",
