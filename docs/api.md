@@ -154,6 +154,7 @@ Returns a short payo together with the facts used to generate it.
 - Dates and offsets are resolved in Asia/Manila. Time-only trips default to today; a return earlier than departure is inferred as the following day if the return date is omitted. If only the return has an explicit date, infer an earlier departure day when needed. Two explicitly dated travel times in reverse order return HTTP 422.
 - Travel rain uses the containing hourly forecast bucket (07:30 uses 07:00); a missing or invalid probability yields `null`, not another hour’s forecast.
 - `facts.date`, hourly rain and heat describe the departure day, or the return day if departure is omitted. Each travel probability uses its own resolved date. The v1 facts contract does not expose separate travel dates; this is not a complete multi-day advisory.
+- `/payo` reuses generated advice for up to one hour in the current server process when city, forecast date, Manila request hour, language, travel times, resolved travel dates and all forecast facts match. Changed facts or a new hour cause a fresh generation. The response shape and original `source` stay unchanged; forecast retrieval still runs.
 
 ```json
 {

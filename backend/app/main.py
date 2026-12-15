@@ -15,6 +15,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from app.ai.payo import make_payo
+from app.ai.cache import PayoCache
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
 from app.rules import is_rainy
@@ -29,6 +30,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
+payo_cache = PayoCache()
 
 # FastAPI application initialization
 app = FastAPI(
@@ -501,7 +503,11 @@ def get_payo(
         "heat_level": heat_level,
     }
 
-    result = make_payo(facts)
+    result = payo_cache.get_or_create(
+        facts, make_payo,
+        travel_dates=(resolved_leave_date if leave_time else None,
+                      resolved_return_date if return_time else None),
+    )
     if isinstance(result, dict):
         text = result.get("payo", result.get("text", ""))
         source = result.get("message_source", result.get("source", "backup"))

@@ -17,6 +17,12 @@ CITIES_FILE = BACKEND_DIR / "data" / "cities.json"
 client = TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def isolated_payo_cache(monkeypatch):
+    from app.ai.cache import PayoCache
+    monkeypatch.setattr("app.main.payo_cache", PayoCache())
+
+
 class FakeModel:
     def __init__(self, content):
         self.content = content
@@ -506,3 +512,49 @@ def test_payo_unknown_city_returns_404():
     assert response.status_code == 404
     assert response.json()["detail"] == "City 'atlantis' was not found."
 
+
+
+def test_payo_endpoint_second_identical_request_skips_generator(monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo('Asia/Manila')).strftime('%Y-%m-%d')
+    hourly = {'time':[f'{today}T07:00',f'{today}T18:00'],
+              'precipitation_probability':[20,80], 'apparent_temperature':[30,30]}
+    monkeypatch.setattr('app.main._get_hourly_forecast', lambda city: hourly)
+    calls = []
+    def generate(facts):
+        calls.append(facts)
+        return {'payo':'Rain is more likely on your 6 PM trip home. Bring an umbrella.', 'message_source':'ai'}
+    monkeypatch.setattr('app.main.make_payo', generate)
+    params={'city':'manila','lang':'en','leave':'07:00','return':'18:00'}
+    first=client.get('/payo',params=params)
+    second=client.get('/payo',params=params)
+    assert first.status_code==second.status_code==200
+    assert first.json()==second.json()
+    assert len(calls)==1
+    # A change in actual weather facts cannot return stale advice.
+    hourly['precipitation_probability'][1]=90
+    third=client.get('/payo',params=params)
+    assert third.status_code==200 and len(calls)==2
+    assert third.json()['facts']['rain_chance_at_return_percent']==90
+
+
+def test_payo_cache_separates_return_dates_even_when_facts_match(monkeypatch):
+    hourly = {
+        "time": ["2026-11-16T23:00", "2026-11-17T01:00", "2026-11-18T01:00"],
+        "precipitation_probability": [20, 90, 90],
+        "apparent_temperature": [30, 30, 30],
+    }
+    monkeypatch.setattr("app.main._get_hourly_forecast", lambda city: hourly)
+    calls = []
+    def generate(facts):
+        calls.append(facts)
+        return {"payo": "Bring an umbrella for your return. Check the forecast before travelling.", "message_source": "ai"}
+    monkeypatch.setattr("app.main.make_payo", generate)
+    params = {"city": "manila", "leave": "2026-11-16T23:00", "return": "2026-11-17T01:00"}
+    first = client.get("/payo", params=params)
+    repeat = client.get("/payo", params=params)
+    later = client.get("/payo", params={**params, "return": "2026-11-18T01:00"})
+    assert first.status_code == repeat.status_code == later.status_code == 200
+    assert first.json() == repeat.json() == later.json()
+    assert len(calls) == 2
