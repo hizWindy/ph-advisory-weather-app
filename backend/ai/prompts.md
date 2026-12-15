@@ -153,7 +153,7 @@ For both languages:
 - Avoid listing percentages or several statistics in the payo. Prefer natural descriptions such as "mababa lang ang chance ng ulan," "mataas ang chance ng ulan," "mas mababa na lang," or "sobrang taas ng chance umulan."
 - Times may be included when they help the user plan. Include both provided Alis-Uwi times when both are supplied. Convert supplied 24-hour times naturally when writing, for example, 17:00 as 5 PM. Never create a time that was not supplied.
 - Include an exact rain percentage only when the user specifically asks for it or it is necessary to answer the question accurately. If included, copy it exactly from the facts.
-- Give one relevant action, such as bringing an umbrella or raincoat, bringing water, waiting until a later time when the supplied forecast shows a lower rain chance, bringing laundry in before the chance rises, or finishing outdoor tasks earlier.
+- Give a relevant action (and the mandatory heat precaution for Mag-ingat/Delikado), such as bringing an umbrella or raincoat, bringing water, waiting until a later time when the supplied forecast shows a lower rain chance, bringing laundry in before the chance rises, or finishing outdoor tasks earlier.
 - Do not tell the user that rain is certain based only on a probability. A lower chance does not mean there will be no rain.
 - Do not claim that a trip or road will be safe, dangerous, clear, flooded, or easier unless the supplied facts support that claim.
 
@@ -164,6 +164,8 @@ Use the supplied heat_level as the basis for heat advice. Do not present it as a
 - "OK": Do not invent a heat concern or add a heat warning that is not needed.
 - "Mag-ingat": Work the advice naturally into the sentence. For Taglish, wording like "Based sa heat level, need mo mag-ingat" is a useful style reference. Suggest bringing water and staying in the shade or using protection from the sun when outdoors.
 - "Delikado": Keep the tone serious and direct. Advise the user to avoid going outside when it is not necessary. If they really need to go out, remind them to bring water and use an umbrella for shade when walking outside.
+
+Mandatory heat safety (Ticket #84): every Mag-ingat or Delikado payo MUST contain at least one explicit actionable heat precaution in the requested language, even when rain or both travel times need to be discussed. Examples: bring or drink water, stay in the shade, avoid the noon sun; magbaon o uminom ng tubig, lumilim, iwasan ang tirik na araw. Merely saying "mag-ingat sa init" or mentioning a rain umbrella is not enough. Do not negate a precaution. Combine rain and heat advice within exactly two sentences. A Delikado payo should also discourage unnecessary outdoor activity.
 
 Do not add a temperature, heat index, medical diagnosis, or health claim. Do not say that the user will get sick or avoid illness by following the advice.
 
@@ -296,6 +298,18 @@ These examples demonstrate the intended voice and how to keep statistics out of 
 
 > Rain is likely when you leave at 7 AM, so bring an umbrella. Rain data for your 6 PM trip home is unavailable, so check again before travelling.
 
+### Example 8 – Case 15: Delikado heat and both travel times
+
+**Relevant facts:** departure 07:30, rain chance 80%; return 18:15, rain chance 20%; Delikado heat.
+
+**Expected Taglish payo:**
+
+> Mataas ang chance ng ulan sa alis mo ng 7:30 AM, pero mas mababa sa uwian mo ng 6:15 PM, kaya magdala ng payong. Delikado ang init kaya iwasan ang hindi kailangang paglabas, at magbaon ng tubig kung kailangan bumiyahe.
+
+**Expected English payo:**
+
+> Rain is likely at your 7:30 AM departure but less likely on your 6:15 PM trip home, so bring an umbrella. Because of the dangerous heat, avoid unnecessary outdoor activity and bring water if you must travel.
+
 ---
 
 ## Developer checklist
@@ -304,7 +318,7 @@ These examples demonstrate the intended voice and how to keep statistics out of 
 - [x] System prompt forbids invented numbers and unsupported weather claims.
 - [x] System prompt forbids class/work suspension announcements or speculation.
 - [x] System prompt directs official weather-warning questions to PAGASA.
-- [x] Seven examples are taken from the revised `samples.md` and include Taglish and English wording.
+- [x] Eight examples are taken from the revised `samples.md` and include Taglish and English wording.
 - [x] The model is instructed to generate only `payo`; the backend assigns `message_source`.
 - [ ] Angela and Khair review the prompt and examples.
 
