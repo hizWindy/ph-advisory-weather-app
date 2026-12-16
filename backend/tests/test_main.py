@@ -351,8 +351,6 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
     assert data["facts"]["rain_chance_at_leave_percent"] is None
     assert data["facts"]["is_rainy_at_leave"] is None
     assert data["facts"]["return_time"] == "18:00"
-    assert data["facts"]["rain_chance_at_leave_percent"] is None
-    assert data["facts"]["is_rainy_at_leave"] is None
     assert data["facts"]["rain_chance_at_return_percent"] is None
     assert data["facts"]["is_rainy_at_return"] is None
 
@@ -609,3 +607,55 @@ def test_payo_cache_separates_return_dates_even_when_facts_match(monkeypatch):
     assert first.status_code == repeat.status_code == later.status_code == 200
     assert first.json() == repeat.json() == later.json()
     assert len(calls) == 2
+
+
+def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_path, caplog):
+    import logging
+    import sys
+    import types
+
+    from ai import advice
+    from app.ai import payo as payo_module
+
+    captured = {}
+
+    class FakeChatOpenRouter:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def invoke(self, messages):
+            raise RuntimeError("provider failed with sk-or-v1-this-must-not-leak")
+
+    openrouter_module = types.ModuleType("langchain_openrouter")
+    openrouter_module.ChatOpenRouter = FakeChatOpenRouter
+
+    monkeypatch.setitem(sys.modules, "langchain_openrouter", openrouter_module)
+    monkeypatch.setattr(payo_module, "load_dotenv", lambda **kwargs: None)
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("## System prompt\n```text\ntest prompt\n```\n", encoding="utf-8")
+    monkeypatch.setattr(payo_module, "PROMPT_FILE", prompt_file)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("PAYO_PRIMARY_MODEL", "test-model")
+    monkeypatch.setenv("PAYO_SECONDARY_MODEL", "")
+
+    facts = {
+        "city": "Manila",
+        "date": "2026-12-02",
+        "language": "taglish",
+        "rain_chance_by_hour": [],
+        "leave_time": None,
+        "rain_chance_at_leave_percent": None,
+        "is_rainy_at_leave": None,
+        "return_time": None,
+        "rain_chance_at_return_percent": None,
+        "is_rainy_at_return": None,
+        "heat_level": "OK",
+    }
+
+    with caplog.at_level(logging.WARNING):
+        result = advice.make_payo(facts)
+
+    assert result["message_source"] == "backup"
+    assert result["payo"]
+    assert captured["timeout"] == 10_000
+    assert "sk-or-v1-this-must-not-leak" not in caplog.text

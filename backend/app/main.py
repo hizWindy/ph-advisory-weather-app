@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import os
 import re
@@ -30,6 +31,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
+logger = logging.getLogger(__name__)
 payo_cache = PayoCache()
 
 # FastAPI application initialization
@@ -280,14 +282,6 @@ def _normalize_language(lang: Optional[str]) -> str:
     raise HTTPException(status_code=422, detail="Unsupported language.")
 
 
-def _parse_iso_datetime_to_manila(value: str) -> datetime:
-    normalized = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
-    parsed = datetime.fromisoformat(normalized)
-    if parsed.tzinfo is not None:
-        return parsed.astimezone(MANILA_TZ)
-    return parsed
-
-
 _TRAVEL_TIME_ERROR_DETAIL = (
     "leave and return must be valid HH:mm times or ISO 8601 date-times."
 )
@@ -434,6 +428,11 @@ def get_payo(
 
     `leave` and `return` accept HH:mm or full ISO datetimes.
     """
+    if not city.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Query parameter 'city' must not be blank.",
+        )
     manila_tz = _manila_tz()
     city_info = _resolve_city(city)
     language = _normalize_language(lang)
@@ -450,7 +449,12 @@ def get_payo(
         hourly = _get_hourly_forecast(city_info)
         if not isinstance(hourly, dict):
             hourly = {}
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Weather data unavailable while creating payo for city %s (%s); using backup facts.",
+            city_info["id"],
+            type(exc).__name__,
+        )
         hourly = {}
 
     rain_items = []
