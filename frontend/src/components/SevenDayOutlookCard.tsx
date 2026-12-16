@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon } from '@heroicons/react/24/outline';
-import { getForecast } from '../api';
 import { useAdlaw } from '../context/AdlawContext';
 import type { WeatherCondition } from '../types/adlaw';
 import { formatTemp } from '../utils/weatherHelpers';
@@ -9,7 +8,7 @@ import { SkeletonDaily } from './Skeleton';
 import { ErrorState } from './ErrorState';
 
 interface ForecastDayItem {
-  id: string | number;
+  id: string;
   dayName: string;
   dateLabel: string;
   rawDate: string;
@@ -24,6 +23,11 @@ interface SevenDayOutlookCardProps {
   defaultExpanded?: boolean;
   compact?: boolean;
 }
+
+const API_BASE = (
+  import.meta.env?.VITE_API_URL || 'http://127.0.0.1:8000'
+).replace(/\/+$/, '');
+const FORECAST_BASE_URL = `${API_BASE}/forecast`;
 
 const SHORT_WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SHORT_WEEKDAYS_TL = ['Lin', 'Lun', 'Mar', 'Miy', 'Huw', 'Biy', 'Sab'];
@@ -57,11 +61,161 @@ const SHORT_MONTHS_TL = [
   'Dis',
 ];
 
+function asRecord(val: unknown): Record<string, unknown> | null {
+  return val && typeof val === 'object' ? (val as Record<string, unknown>) : null;
+}
+
+function toForecastCityParam(rawCity: string): string {
+  const normalized = rawCity
+    .trim()
+    .toLowerCase()
+    .replace(/^metro\s+/, '')
+    .replace(/-+metro-+manila$/, '')
+    .replace(/\s+metro\s+manila$/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return normalized || rawCity.trim().toLowerCase();
+}
+
+async function fetchDirectForecast(cityParam: string): Promise<unknown> {
+  const url = new URL(FORECAST_BASE_URL);
+  url.searchParams.set('city', cityParam);
+
+  const response = await fetch(url.toString(), {
+    headers: { Accept: 'application/json' },
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Forecast request failed (${response.status}) for "${cityParam}"`
+    );
+  }
+
+  return response.json();
+}
+
+function parseNumericValue(raw: unknown): number | null {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') {
+    return null;
+  }
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? raw : null;
+  }
+  if (typeof raw === 'string') {
+    const cleaned = raw.replace('%', '').trim();
+    if (!cleaned) return null;
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : null;
+  }
+  return null;
+}
+
+function toPercentage(val: number): number {
+  const pct = val > 0 && val <= 1 ? val * 100 : val;
+  return Math.round(Math.max(0, Math.min(100, pct)));
+}
+
+function extractMaxHourlyRainChance(item: Record<string, unknown>): number | null {
+  const collections = [
+    item.hourly,
+    item.hours,
+    item.rainy_hours,
+    item.rainyHours,
+  ];
+
+  let maxPct: number | null = null;
+  for (const col of collections) {
+    if (!Array.isArray(col)) continue;
+    for (const entry of col) {
+      const rec = asRecord(entry);
+      if (!rec) continue;
+      const rawVal =
+        rec.max_rain_chance ??
+        rec.rain_chance ??
+        rec.rainChance ??
+        rec.rain_prob ??
+        rec.precip_prob ??
+        rec.precipitation_probability ??
+        rec.pop;
+      const parsed = parseNumericValue(rawVal);
+      if (parsed !== null) {
+        const clamped = toPercentage(parsed);
+        maxPct = maxPct === null ? clamped : Math.max(maxPct, clamped);
+      }
+    }
+  }
+
+  return maxPct;
+}
+
+function normalizeRainPercentage(item: Record<string, unknown>): number {
+  const rainObj = asRecord(item.rain);
+  const precipObj = asRecord(item.precipitation);
+  const weatherObj = asRecord(item.weather);
+
+  const candidates: unknown[] = [
+    item.max_rain_chance,
+    item.maxRainChance,
+    item.rain_chance,
+    item.rainChance,
+    item.rain_pct,
+    item.rainPct,
+    item.rain_prob,
+    item.rainProb,
+    item.precip_prob,
+    item.precipProb,
+    item.precip_chance,
+    item.precipChance,
+    item.rain_probability,
+    item.rainProbability,
+    item.precipitation_probability,
+    item.precipitationProbability,
+    item.chance_of_rain,
+    item.chanceOfRain,
+    item.pop,
+    item.wet_prob,
+    item.wetProb,
+    rainObj?.max_chance,
+    rainObj?.chance,
+    rainObj?.probability,
+    rainObj?.prob,
+    rainObj?.percent,
+    precipObj?.probability,
+    precipObj?.prob,
+    precipObj?.chance,
+    precipObj?.percent,
+    weatherObj?.max_rain_chance,
+    weatherObj?.rain_chance,
+    weatherObj?.precipitation_probability,
+    weatherObj?.pop,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = parseNumericValue(candidate);
+    if (parsed !== null) {
+      return toPercentage(parsed);
+    }
+  }
+
+  const maxHourly = extractMaxHourlyRainChance(item);
+  if (maxHourly !== null) {
+    return maxHourly;
+  }
+
+  return 0;
+}
+
 function parseDateParts(
   rawDate: string,
   idx: number,
   fallbackNow?: Date | string | number
-): { year: number; monthIndex: number; day: number; weekdayIndex: number } | null {
+): {
+  year: number;
+  monthIndex: number;
+  day: number;
+  weekdayIndex: number;
+} | null {
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(rawDate.trim());
   if (isoMatch) {
     const year = Number(isoMatch[1]);
@@ -106,7 +260,11 @@ function parseDateParts(
     const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(manilaStr);
     if (parts) {
       const utcDate = new Date(
-        Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]) + idx)
+        Date.UTC(
+          Number(parts[1]),
+          Number(parts[2]) - 1,
+          Number(parts[3]) + idx
+        )
       );
       return {
         year: utcDate.getUTCFullYear(),
@@ -127,10 +285,18 @@ function formatDayAndDate(
   fallbackNow?: Date | string | number
 ): { primaryLabel: string; secondaryLabel: string } {
   const isTl = lang === 'tl';
-  const parts = parseDateParts(item.rawDate || item.dateLabel, idx, fallbackNow);
+  const parts = parseDateParts(
+    item.rawDate || item.dateLabel,
+    idx,
+    fallbackNow
+  );
 
   const secondaryLabel = parts
-    ? `${isTl ? SHORT_MONTHS_TL[parts.monthIndex] : SHORT_MONTHS_EN[parts.monthIndex]} ${parts.day}`
+    ? `${
+        isTl
+          ? SHORT_MONTHS_TL[parts.monthIndex]
+          : SHORT_MONTHS_EN[parts.monthIndex]
+      } ${parts.day}`
     : item.dateLabel;
 
   if (idx === 0) {
@@ -180,10 +346,8 @@ function toWeatherCondition(
 }
 
 function normalizeForecastDays(payload: unknown): ForecastDayItem[] {
-  const record =
-    payload && typeof payload === 'object'
-      ? (payload as Record<string, unknown>)
-      : null;
+  const record = asRecord(payload);
+  const dataRecord = asRecord(record?.data);
 
   const rawList: unknown[] = Array.isArray(payload)
     ? payload
@@ -193,43 +357,50 @@ function normalizeForecastDays(payload: unknown): ForecastDayItem[] {
     ? record.forecast
     : Array.isArray(record?.daily)
     ? record.daily
+    : Array.isArray(dataRecord?.days)
+    ? dataRecord.days
+    : Array.isArray(dataRecord?.forecast)
+    ? dataRecord.forecast
+    : Array.isArray(dataRecord?.daily)
+    ? dataRecord.daily
     : [];
 
   return rawList.slice(0, 7).map((rawItem, idx) => {
-    const item =
-      rawItem && typeof rawItem === 'object'
-        ? (rawItem as Record<string, unknown>)
-        : {};
+    const item = asRecord(rawItem) ?? {};
 
     const rainyHoursCount = Array.isArray(item.rainy_hours)
       ? item.rainy_hours.length
       : Number(item.rainy_hours ?? item.rainyHours ?? 0);
+    const safeRainyHoursCount = Number.isFinite(rainyHoursCount)
+      ? rainyHoursCount
+      : 0;
 
-    const hasRainyHours = Boolean(item.has_rainy_hours ?? rainyHoursCount > 0);
-    const rainChance = Math.round(
-      Number(
-        item.rain_chance ??
-          item.rainChance ??
-          item.rain_prob ??
-          item.rainProb ??
-          item.rain_probability ??
-          item.precipitation_probability ??
-          item.pop ??
-          0
-      )
+    const hasRainyHours = Boolean(
+      item.has_rainy_hours ?? item.hasRainyHours ?? safeRainyHoursCount > 0
+    );
+    const safeRainChance = normalizeRainPercentage(item);
+    const rawCondition =
+      item.condition ??
+      item.weather_condition ??
+      item.weatherCondition ??
+      asRecord(item.weather)?.condition;
+    const condition = toWeatherCondition(
+      rawCondition,
+      hasRainyHours || safeRainChance >= 50
+    );
+    const rawDateStr = String(
+      item.date ?? item.date_label ?? item.dateLabel ?? ''
     );
 
-    const safeRainChance = Number.isFinite(rainChance) ? rainChance : 0;
-    const rawCondition = item.condition ?? item.weather_condition;
-    const rawDateStr = String(item.date ?? item.date_label ?? item.dateLabel ?? '');
+    const rawIdPart =
+      typeof item.date === 'string' || typeof item.date === 'number'
+        ? String(item.date)
+        : typeof item.day === 'string' || typeof item.day === 'number'
+        ? String(item.day)
+        : 'day';
 
     return {
-      id:
-        typeof item.date === 'string' || typeof item.date === 'number'
-          ? item.date
-          : typeof item.day === 'string' || typeof item.day === 'number'
-          ? item.day
-          : idx,
+      id: `${idx}-${rawIdPart}`,
       dayName: String(
         item.day_name ??
           item.dayName ??
@@ -239,28 +410,25 @@ function normalizeForecastDays(payload: unknown): ForecastDayItem[] {
       ),
       dateLabel: String(item.date_label ?? item.dateLabel ?? item.date ?? ''),
       rawDate: rawDateStr,
-      condition: toWeatherCondition(
-        rawCondition,
-        hasRainyHours || safeRainChance >= 50
-      ),
-      highC: Number(
-        item.high ??
-          item.high_c ??
-          item.highC ??
-          item.high_temp ??
-          item.temp_max ??
-          item.max_temp ??
-          0
-      ),
-      lowC: Number(
-        item.low ??
-          item.low_c ??
-          item.lowC ??
-          item.low_temp ??
-          item.temp_min ??
-          item.min_temp ??
-          0
-      ),
+      condition,
+      highC:
+        parseNumericValue(
+          item.high ??
+            item.high_c ??
+            item.highC ??
+            item.high_temp ??
+            item.temp_max ??
+            item.max_temp
+        ) ?? 0,
+      lowC:
+        parseNumericValue(
+          item.low ??
+            item.low_c ??
+            item.lowC ??
+            item.low_temp ??
+            item.temp_min ??
+            item.min_temp
+        ) ?? 0,
       rainChance: safeRainChance,
     };
   });
@@ -275,10 +443,16 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
   const lang = preferences?.language ?? 'tl';
   const tempUnit = preferences?.units?.temp ?? 'C';
 
-  const cityId =
+  const rawCitySource =
     typeof cityProp === 'string'
       ? cityProp
-      : cityProp?.id ?? activeCity?.id ?? '';
+      : cityProp?.id ||
+        activeCity?.id ||
+        cityProp?.name ||
+        activeCity?.name ||
+        '';
+
+  const cityId = toForecastCityParam(rawCitySource);
 
   const cityName =
     typeof cityProp === 'object' && cityProp?.name
@@ -298,7 +472,7 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
       setLoading(true);
       setError(null);
       try {
-        const data = await getForecast(cityId);
+        const data = await fetchDirectForecast(cityId);
         if (!ignore) {
           setDays(normalizeForecastDays(data));
         }
@@ -334,7 +508,9 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
 
   return (
     <section
-      className={`${compact ? 'space-y-3' : 'adlaw-card space-y-4'} w-full min-w-0`}
+      className={`${
+        compact ? 'space-y-3' : 'adlaw-card space-y-4'
+      } w-full min-w-0`}
     >
       <div className="flex items-center justify-between gap-2 min-w-0">
         <h2

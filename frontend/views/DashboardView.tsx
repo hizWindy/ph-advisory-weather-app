@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowTopRightOnSquareIcon,
@@ -12,6 +12,8 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { ExclamationTriangleIcon as ExclamationTriangleSolid } from '@heroicons/react/24/solid';
+// @ts-ignore
+import { getForecast } from '../src/api';
 import { useAdlaw } from '../context/AdlawContext';
 import {
   DAY_ORDER,
@@ -47,10 +49,32 @@ export const DashboardView: React.FC = () => {
 
   const [heatExpanded, setHeatExpanded] = useState(false);
   const [payoExpanded, setPayoExpanded] = useState(false);
-  const [sevenDayExpanded, setSevenDayExpanded] = useState(false);
+  const [forecastPayload, setForecastPayload] = useState<unknown>(null);
 
   const { language: lang, units, name } = preferences;
   const isNight = timeOfDay === 'night';
+
+  useEffect(() => {
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (!cityKey) return;
+
+    let cancelled = false;
+    getForecast(cityKey)
+      .then((data: unknown) => {
+        if (!cancelled) {
+          setForecastPayload(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setForecastPayload(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id, activeCity?.name]);
 
   const alert = activeCity.alert;
   const showBanner =
@@ -71,6 +95,19 @@ export const DashboardView: React.FC = () => {
   const alisForecast = getHourlyRainAtTime(activeCity, todayPlan.alisTime);
   const uwiForecast = getHourlyRainAtTime(activeCity, todayPlan.uwiTime);
 
+  const forecastRecord =
+    forecastPayload && typeof forecastPayload === 'object'
+      ? (forecastPayload as Record<string, unknown>)
+      : null;
+  const todayForecastDay =
+    Array.isArray(forecastRecord?.days) && forecastRecord.days.length > 0
+      ? (forecastRecord.days[0] as Record<string, unknown>)
+      : null;
+  const apiTodayRainChance =
+    typeof todayForecastDay?.max_rain_chance === 'number'
+      ? todayForecastDay.max_rain_chance
+      : activeCity.rainProb;
+
   // 24-hour strip starting from current hour
   const currentHour = now.getHours();
   const next24Hours = Array.from({ length: 24 }, (_, idx) => {
@@ -79,10 +116,6 @@ export const DashboardView: React.FC = () => {
       activeCity.hourly.find((x) => x.hour === h) || activeCity.hourly[0];
     return { ...item, isNow: idx === 0 };
   });
-
-  // 7-day outlook (today + next 6 days)
-  const sevenDays = activeCity.daily.filter((d) => d.dayOffset >= 0).slice(0, 7);
-  const visibleDays = sevenDayExpanded ? sevenDays : sevenDays.slice(0, 3);
 
   return (
     <div className="space-y-4">
@@ -259,7 +292,7 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums mt-1"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {activeCity.rainProb}%
+              {apiTodayRainChance}%
             </div>
           </div>
           <div className="adlaw-tile">
@@ -610,85 +643,6 @@ export const DashboardView: React.FC = () => {
             </div>
           ))}
         </HorizontalScrollStrip>
-      </motion.section>
-
-      {/* Progressive-disclosure 7-Day Outlook */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <h2
-          className="type-20 font-bold"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
-          {lang === 'tl' ? '7-araw na tanaw' : '7-day outlook'}
-        </h2>
-        <div className="space-y-2">
-          {visibleDays.map((d, idx) => (
-            <div
-              key={d.dateLabelEn}
-              className="flex items-center justify-between gap-2 py-2 border-b last:border-b-0"
-              style={{ borderColor: 'var(--adlaw-border)' }}
-            >
-              <span
-                className="type-16 font-bold w-24 shrink-0"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {idx === 0
-                  ? lang === 'tl'
-                    ? 'Ngayon'
-                    : 'Today'
-                  : idx === 1
-                  ? lang === 'tl'
-                    ? 'Bukas'
-                    : 'Tomorrow'
-                  : lang === 'tl'
-                  ? d.dayShortTl
-                  : d.dayShortEn}
-              </span>
-              <div className="flex items-center gap-2 tabular-nums">
-                <WeatherIcon condition={d.condition} size={20} />
-                <span
-                  className="type-16"
-                  style={{ color: 'var(--adlaw-ink-muted)' }}
-                >
-                  {d.rainProb}%
-                </span>
-              </div>
-              <span
-                className="type-16 font-bold tabular-nums"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {formatTemp(d.lowC, units.temp)} /{' '}
-                {formatTemp(d.highC, units.temp)}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSevenDayExpanded((v) => !v)}
-          className="adlaw-btn-ghost -ml-3"
-          aria-expanded={sevenDayExpanded}
-        >
-          <span>
-            {sevenDayExpanded
-              ? lang === 'tl'
-                ? 'Mas kaunting araw'
-                : 'Show fewer days'
-              : lang === 'tl'
-              ? 'Ipakita ang 7 araw'
-              : 'Show 7 days'}
-          </span>
-          {sevenDayExpanded ? (
-            <ChevronUpIcon className="w-5 h-5" />
-          ) : (
-            <ChevronDownIcon className="w-5 h-5" />
-          )}
-        </button>
       </motion.section>
     </div>
   );

@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getForecast, getPayo } from '../api';
 // @ts-ignore
-import ForecastList from '../components/ForecastList';
-// @ts-ignore
 import PayoCard from '../components/PayoCard';
 import { motion } from 'framer-motion';
 import {
@@ -184,11 +182,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [leaveTime, returnTime, lang]);
 
   useEffect(() => {
-    if (!activeCity?.id) return;
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (!cityKey) return;
     let cancelled = false;
 
-    getForecast(activeCity.id)
-      .then((data) => {
+    getForecast(cityKey)
+      .then((data: unknown) => {
         if (!cancelled) setForecastData(data);
       })
       .catch(() => {
@@ -198,10 +197,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCity?.id]);
+  }, [activeCity?.id, activeCity?.name]);
 
   useEffect(() => {
-    if (timeValidationError || !activeCity?.id) {
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (timeValidationError || !cityKey) {
       setPayoText('');
       setPayoLoading(false);
       return;
@@ -210,7 +210,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     let cancelled = false;
     setPayoLoading(true);
 
-    getPayo({ city: activeCity.id, leave: leaveTime, return: returnTime, lang })
+    getPayo({ city: cityKey, leave: leaveTime, return: returnTime, lang })
       .then((res: any) => {
         if (!cancelled) {
           setPayoText(
@@ -236,7 +236,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCity?.id, leaveTime, returnTime, lang, timeValidationError]);
+  }, [activeCity?.id, activeCity?.name, leaveTime, returnTime, lang, timeValidationError]);
 
   const getRainProbAtTime = useCallback(
     (timeStr: string, fallback: number): number => {
@@ -873,7 +873,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
-          <ForecastList />
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
@@ -884,7 +883,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
-          <ForecastList />
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
