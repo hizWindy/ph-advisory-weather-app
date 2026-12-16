@@ -20,7 +20,7 @@ import {
 import { WeatherIcon } from '../components/WeatherIcon';
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
 import { RevealCard } from '../components/RevealCard';
-import { buildManila7Days } from '../utils/manilaTime';
+import { buildManila7Days, getManilaDay } from '../utils/manilaTime';
 import { SkeletonCard } from '../components/Skeleton';
 import { OfflineTimeoutCard } from '../components/OfflineBanner';
 
@@ -38,20 +38,30 @@ export const PlannerView: React.FC = () => {
     openLastSavedData,
   } = useAdlaw();
 
+  const currentDayKey = DAY_ORDER[getManilaDay(now)];
+  const initialDay = planner?.days?.[currentDayKey] ?? planner?.days?.mon;
+
   const [filter, setFilter] = useState<PlannerFilter>('7days');
   const [selectedDayOffset, setSelectedDayOffset] = useState<number>(0);
   const [draft, setDraft] = useState<PlannerConfig>(() =>
     JSON.parse(JSON.stringify(planner))
   );
-  const [bulkAlis, setBulkAlis] = useState(planner.days.mon.alisTime);
-  const [bulkUwi, setBulkUwi] = useState(planner.days.mon.uwiTime);
+  const [bulkAlis, setBulkAlis] = useState<string>(initialDay?.alisTime || '08:00');
+  const [bulkUwi, setBulkUwi] = useState<string>(initialDay?.uwiTime || '17:00');
   const [savedNotice, setSavedNotice] = useState(false);
 
+  const { language: lang, units } = preferences;
+
+  // Keep draft synced with external planner changes, and sync bulk inputs when the active day changes
   useEffect(() => {
     setDraft(JSON.parse(JSON.stringify(planner)));
   }, [planner]);
 
-  const { language: lang, units } = preferences;
+  useEffect(() => {
+    const activeDay = planner?.days?.[currentDayKey] ?? planner?.days?.mon;
+    if (activeDay?.alisTime) setBulkAlis(activeDay.alisTime);
+    if (activeDay?.uwiTime) setBulkUwi(activeDay.uwiTime);
+  }, [currentDayKey]);
 
   const weekDays = useMemo(
     () => buildManila7Days(activeCity, lang, now, filter === 'yesterday'),
@@ -122,22 +132,61 @@ export const PlannerView: React.FC = () => {
   };
 
   const handleBulkTime = (field: 'alisTime' | 'uwiTime', val: string) => {
+    if (!val) return;
     if (field === 'alisTime') setBulkAlis(val);
     else setBulkUwi(val);
+
     setDraft((prev) => {
-      const next = { ...prev.days };
+      const nextDays = { ...prev.days };
+      let updatedAny = false;
       DAY_ORDER.forEach((d) => {
-        if (next[d].enabled) {
-          next[d] = { ...next[d], [field]: val };
+        if (nextDays[d]?.enabled) {
+          nextDays[d] = { ...nextDays[d], [field]: val };
+          updatedAny = true;
         }
       });
-      return { ...prev, days: next };
+      // If no day is toggled on yet, still update today's dayKey so saving reflects it
+      if (!updatedAny && nextDays[currentDayKey]) {
+        nextDays[currentDayKey] = { ...nextDays[currentDayKey], [field]: val };
+      }
+      return { ...prev, days: nextDays };
     });
+  };
+
+  const handleDailyTimeChange = (
+    dayKey: DayKey,
+    field: 'alisTime' | 'uwiTime',
+    val: string
+  ) => {
+    if (!val) return;
+    updateDayPlanner(dayKey, { [field]: val });
+    setDraft((prev) => ({
+      ...prev,
+      days: {
+        ...prev.days,
+        [dayKey]: { ...prev.days[dayKey], [field]: val },
+      },
+    }));
+    if (dayKey === currentDayKey) {
+      if (field === 'alisTime') setBulkAlis(val);
+      else setBulkUwi(val);
+    }
   };
 
   const handleSavePlannerForm = (e: React.FormEvent) => {
     e.preventDefault();
-    savePlanner(draft);
+    const nextPlan: PlannerConfig = {
+      ...draft,
+      days: {
+        ...draft.days,
+        [currentDayKey]: {
+          ...draft.days[currentDayKey],
+          alisTime: bulkAlis || draft.days[currentDayKey]?.alisTime || '08:00',
+          uwiTime: bulkUwi || draft.days[currentDayKey]?.uwiTime || '17:00',
+        },
+      },
+    };
+    savePlanner(nextPlan);
     setSavedNotice(true);
     window.setTimeout(() => setSavedNotice(false), 2400);
   };
@@ -534,7 +583,7 @@ export const PlannerView: React.FC = () => {
                     type="time"
                     value={dayCfg.alisTime}
                     onChange={(e) =>
-                      updateDayPlanner(d.dayKey, { alisTime: e.target.value })
+                      handleDailyTimeChange(d.dayKey, 'alisTime', e.target.value)
                     }
                     className="adlaw-time-input tabular-nums text-[#0d192b]"
                   />
@@ -559,7 +608,7 @@ export const PlannerView: React.FC = () => {
                     type="time"
                     value={dayCfg.uwiTime}
                     onChange={(e) =>
-                      updateDayPlanner(d.dayKey, { uwiTime: e.target.value })
+                      handleDailyTimeChange(d.dayKey, 'uwiTime', e.target.value)
                     }
                     className="adlaw-time-input tabular-nums text-[#0d192b]"
                   />

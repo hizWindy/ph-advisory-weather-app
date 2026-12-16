@@ -44,6 +44,63 @@ interface KlimaMetricDef {
   normalizedPct: number;
 }
 
+type HeatLevelBucket = 'ok' | 'caution' | 'danger';
+
+const HEAT_TIPS: Record<
+  HeatLevelBucket,
+  { tl: [string, string]; en: [string, string] }
+> = {
+  ok: {
+    tl: [
+      'Mag-hydrate pa rin nang regular lalo na kapag lumalabas at may errands.',
+      'Okay naman mag-outdoor activities ngayon, pero medyo mainit pa rin kapag tirik ang araw.',
+    ],
+    en: [
+      'Stay hydrated with regular sips of water during outdoor errands.',
+      'Normal outdoor activities are comfortable, though midday sun can still feel warm.',
+    ],
+  },
+  caution: {
+    tl: [
+      'Uminom ng tubig kahit hindi pa nauuhaw, at mag-rest sa lilim kapag kaya.',
+      'Magsuot ng presko at light-colored na damit, at iwasan muna ang matinding init sa tanghali.',
+    ],
+    en: [
+      'Drink water regularly even before feeling thirsty and rest in shaded areas.',
+      'Wear light, breathable clothing and limit strenuous activity under direct midday sun.',
+    ],
+  },
+  danger: {
+    tl: [
+      'Iwasan ang matagal na exposure sa labas at manatili sa malamig o maayos ang hangin na lugar.',
+      'Bantayan ang sarili at iba kung may signs ng heat exhaustion tulad ng hilo, sakit ng ulo, o sobrang pagpapawis.',
+    ],
+    en: [
+      'Avoid prolonged outdoor exposure and stay in cool, well-ventilated spaces.',
+      'Watch closely for heat exhaustion signs like dizziness, headache, or heavy sweating.',
+    ],
+  },
+};
+
+function resolveHeatBucket(tier: string): HeatLevelBucket {
+  const normalized = tier.trim().toLowerCase();
+  if (
+    normalized.includes('danger') ||
+    normalized.includes('delikado') ||
+    normalized === 'high'
+  ) {
+    return 'danger';
+  }
+  if (
+    normalized.includes('caution') ||
+    normalized.includes('mag-ingat') ||
+    normalized === 'moderate'
+  ) {
+    return 'caution';
+  }
+  return 'ok';
+}
+
 export const KlimaView: React.FC = () => {
   const {
     klimaCity,
@@ -194,6 +251,8 @@ export const KlimaView: React.FC = () => {
   };
 
   const tier = getHeatTier(klimaCity.feelsLikeC);
+  const heatBucket = resolveHeatBucket(tier);
+  const activeHeatTips = HEAT_TIPS[heatBucket][lang];
   const feelsNum = convertTemp(klimaCity.feelsLikeC, units.temp);
   const airNum = convertTemp(klimaCity.tempC, units.temp);
   const diffNum = Math.max(0, feelsNum - airNum);
@@ -585,6 +644,22 @@ export const KlimaView: React.FC = () => {
               </p>
             </>
           )}
+
+          <div
+            className="pt-3 border-t space-y-2"
+            style={{ borderColor: 'var(--adlaw-border)' }}
+          >
+            <ul
+              className="list-disc pl-5 space-y-1 type-16"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              <li>{activeHeatTips[0]}</li>
+              <li>{activeHeatTips[1]}</li>
+            </ul>
+            <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+              Estimate only. Check PAGASA for heat warnings.
+            </p>
+          </div>
         </motion.section>
 
         {/* Interactive Metric Comparison Tiles */}
