@@ -7,7 +7,7 @@ export function normalizeCitySlug(city) {
 
   const raw =
     typeof city === "object"
-      ? city.slug || city.id || city.name || ""
+      ? city.slug || city.id || city.city_id || city.cityId || city.name || ""
       : String(city);
 
   return raw
@@ -27,12 +27,21 @@ async function apiRequest(endpoint) {
     },
   });
 
+  const rawBody = await response.text();
+
   if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`API Error ${response.status}: ${error}`);
+    throw new Error(`API Error ${response.status}: ${rawBody || response.statusText}`);
   }
 
-  return response.json();
+  if (!rawBody) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(rawBody);
+  } catch {
+    throw new Error(`Invalid JSON response from ${endpoint}`);
+  }
 }
 
 // GET /cities
@@ -44,7 +53,7 @@ export async function getCities() {
   }
 
   if (!Array.isArray(data?.cities)) {
-    throw new Error("Invalid cities response.");
+    throw new Error("Invalid cities response: expected an array or { cities: [...] }.");
   }
 
   return data.cities;

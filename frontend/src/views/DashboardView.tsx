@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getForecast, getPayo } from '../api';
 // @ts-ignore
 import PayoCard from '../components/PayoCard';
+// @ts-ignore
+import ForecastList from '../components/ForecastList';
 import { motion } from 'framer-motion';
 import {
   ArrowTopRightOnSquareIcon,
@@ -50,11 +52,13 @@ interface DashboardViewProps {
 
 interface HourlyForecastSlot {
   hour?: number | string;
-  rainProb?: number;
-  rain_prob?: number;
-  rainChance?: number;
-  rain_chance?: number;
-  precipProb?: number;
+  rainProb?: number | string;
+  rain_prob?: number | string;
+  rainChance?: number | string;
+  rain_chance?: number | string;
+  max_rain_chance?: number | string;
+  rain_probability?: number | string;
+  precipProb?: number | string;
 }
 
 type HeatLevelBucket = 'ok' | 'caution' | 'danger';
@@ -276,8 +280,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         slot?.rain_prob ??
         slot?.rainChance ??
         slot?.rain_chance ??
+        slot?.max_rain_chance ??
+        slot?.rain_probability ??
         slot?.precipProb;
-      return typeof prob === 'number' && Number.isFinite(prob) ? prob : fallback;
+      return toFiniteNumber(prob, fallback);
     },
     [forecastData]
   );
@@ -792,8 +798,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     </RevealCard>
   );
 
+  const mobileSevenDayCard = !desktopBento && (
+    <RevealCard index={5} className="space-y-4">
+      <ForecastList city={activeCity} />
+    </RevealCard>
+  );
+
   const klimaPreviewCard = (
-    <RevealCard index={5} tilt className="adlaw-card space-y-4">
+    <RevealCard index={6} tilt className="adlaw-card space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="type-20 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
           {lang === 'tl' ? 'Klima at Mga Index' : 'Klima & Indices'}
@@ -841,7 +853,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   );
 
   const newsPreviewCard = topNews && (
-    <RevealCard index={6} tilt className="adlaw-card space-y-4">
+    <RevealCard index={7} tilt className="adlaw-card space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h2 className="type-20 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
           {lang === 'tl' ? 'Mabilisang Balita' : 'Weather Brief'}
@@ -969,6 +981,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
+          {mobileSevenDayCard}
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
