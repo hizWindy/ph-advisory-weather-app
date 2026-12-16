@@ -48,19 +48,27 @@ Use the agreed API contract in [api.md](api.md) as the source of truth for field
 
 ### Feature 2: Payo for Today
 
-1. Check that Payo receives the selected `city` and requested `lang` value and that the response's `city` and `language` match the request.
-2. Check that Payo displays the response's `summary` in the requested language (for example, `fil` for Filipino/Taglish as supported by the app, or the agreed English language code).
-3. Check that Payo displays advice from `recommendations` and does not create recommendations unrelated to the returned weather information.
-4. Check that Payo's displayed weather highlights match `weather_highlights.max_temperature_avg`, `weather_highlights.min_temperature_avg`, `weather_highlights.dominant_weather_code`, and `weather_highlights.rain_probability_peak`.
-5. Check that Payo's rain warning is consistent with `weather_highlights.rain_probability_peak`. Verify that Payo only describes rain as likely or high when the agreed team threshold is met. Payo must not invent or alter forecast numbers.
+1. Check that Payo receives the selected `city` and requested `lang` values. Verify that `facts.city` identifies the selected city and `facts.language` matches the expected normalized language.
+
+2. Check that Payo displays the response's `text` in the requested language.
+
+3. Check that Payo's advice is based on the returned `facts` and does not contain unsupported weather information or invented recommendations.
+
+4. When travel times are provided, check that displayed rain probabilities match `facts.rain_chance_at_leave_percent` and `facts.rain_chance_at_return_percent`.
+
+5. Check that rain warnings match the corresponding `facts.is_rainy_at_leave` and `facts.is_rainy_at_return` values. A rain chance of 60% or higher is considered rainy. Missing probabilities should remain unknown.
 
 ### Feature 3: Alis-Uwi Rain Planner
 
-1. Check that the planner sends the selected `city`, `leave`, `return`, and `lang` values to `GET /payo` as shown in the API contract.
-2. Check that the response's `travel_window.leave` and `travel_window.return` match the dates selected by the user.
-3. Check that the response's `language` matches the requested `lang` value.
-4. Check that the planner uses `recommendations` and `weather_highlights.rain_probability_peak` to explain rain conditions during the selected travel window.
-5. Check that the planner's rain advice is consistent with the weather information for the selected travel dates. Verify that its recommendations do not contradict the available forecast data. The planner must not invent rain probabilities or claim high rain chances without supporting data.
+1. Check that the planner sends the selected `city`, `leave`, `return`, and `lang` values to `GET /payo`.
+
+2. Check that `facts.leave_time` and `facts.return_time` represent the selected travel times in `HH:mm` format, using Asia/Manila time.
+
+3. Check that `facts.language` matches the expected normalized language (`fil`/`taglish` → `taglish`, `en`/`english` → `english`).
+
+4. Check that the planner uses `facts.rain_chance_at_leave_percent` and `facts.rain_chance_at_return_percent` to explain rain conditions during the selected travel times.
+
+5. Check that rain advice matches the returned rain probabilities and rainy flags. The planner must not invent rain probabilities or display unsupported warnings.
 
 ### Feature 4: Heat Check
 
@@ -87,7 +95,9 @@ Use the agreed API contract in [api.md](api.md) as the source of truth for field
 ## 3. Contract Fields Referenced by These Checks
 
 1. `GET /health`: `status`, `timestamp`, `uptime`
+
 2. `GET /cities`: `cities`, and each city object's `id`, `name`, `province`, `region`, `postal_code`, `latitude`, `longitude`, `timezone`
+
 3. `GET /forecast`:
    - `city`
    - `stale`
@@ -98,27 +108,38 @@ Use the agreed API contract in [api.md](api.md) as the source of truth for field
    - `days[].rainy_hours[].time`
    - `days[].rainy_hours[].precipitation_probability`
    - `days[].heat_level`
-4. `GET /payo` request parameters shown in the example: `city`, `leave`, `return`, `lang`
-5. `GET /payo` response: `city`, `travel_window.leave`, `travel_window.return`, `language`, `summary`, `recommendations`, `weather_highlights.max_temperature_avg`, `weather_highlights.min_temperature_avg`, `weather_highlights.dominant_weather_code`, `weather_highlights.rain_probability_peak`
+
+4. `GET /payo` request parameters:
+   - `city` (required)
+   - `leave` (optional)
+   - `return` (optional)
+   - `lang` (optional, defaults to Taglish)
+
+5. `GET /payo` response:
+   - `text`
+   - `source`
+   - `facts.city`
+   - `facts.date`
+   - `facts.language`
+   - `facts.rain_chance_by_hour`
+   - `facts.leave_time`
+   - `facts.rain_chance_at_leave_percent`
+   - `facts.is_rainy_at_leave`
+   - `facts.return_time`
+   - `facts.rain_chance_at_return_percent`
+   - `facts.is_rainy_at_return`
+   - `facts.heat_level`
 
 ## 4. Notes / Items to Confirm with the Team
 
-- The `GET /forecast` example in the supplied api.md screenshot shows only two entries in `daily.time`, while v1 requires a 7-day forecast. Confirm that the real endpoint returns seven daily entries, or update the API implementation/contract before accepting the 7-day forecast check.
-- The supplied contract example shows `GET /payo` with `city`, `leave`, `return`, and `lang`. Confirm whether Payo for Today uses the same endpoint without the travel dates, or whether a separate request shape is defined elsewhere.
-- The supplied contract does not show a dedicated heat-index field or the numeric thresholds for high heat or high rain probability. Khair, Fredelina, and the feature owners should confirm the app's rules/thresholds. Do not make up these thresholds in testing.
+- Use [api.md](api.md) as the source of truth for API field names and response formats.
+- The `/payo` endpoint accepts `HH:mm` times or ISO 8601 date-times. Date-only inputs are rejected.
+- The `/payo` response does not expose separate resolved travel dates. Test the returned travel times and corresponding rain information instead.
+- The `source` field can return `ai` or `backup`, depending on the availability of the OpenRouter service.
+- A rain probability of 60% or higher is considered rainy. A missing probability should return `null`.
+- Follow [rules.md](rules.md) for the agreed rain and heat thresholds.
 
-- The sample weather_highlights.rain_probability_peak is formatted as a percentage string (for example, 35%), while hourly.precipitation_probability is shown as numeric percentages. Confirm the agreed comparison/formatting behavior in the implementation.
-- The supplied /payo example uses lang=fil and returns Filipino text. Confirm the agreed language code for English and whether fil is the intended code for the app's Taglish option.
-  
-5. Review Checklist
-   
-- All four v1 features and the setup steps are covered.
-- Each feature owner has read their section.
-- Checks use the exact field names from the API contract.
-- The team has confirmed the rain and heat thresholds.
-- Khair and Fredelina have reviewed the test plan.
-
-6. Postman Collection (Import & Run)
+## 5. Postman Collection (Import & Run)
 
 Collection file: `docs/postman/ph-weather-advisory.postman_collection.json`
 
@@ -139,15 +160,10 @@ How to run and view passing/failing checks:
 3. Review the runner summary to see which assertions pass and which fail for `GET /health`, `GET /cities`, `GET /cities/{id}`, `GET /cities/{id} (Unknown City - 404)`, `GET /forecast`, and `GET /payo`.
 4. Optional CLI run (if Newman is installed): `newman run docs/postman/ph-weather-advisory.postman_collection.json`.
 
-  - Update: the proposed thresholds are now written in [rules.md](rules.md) (rainy hour at 60% or more; heat levels OK, Mag-ingat and Delikado by feels-like temperature). Use those values once the team confirms them.
-- The sample `weather_highlights.rain_probability_peak` is formatted as a percentage string (for example, `35%`), while `hourly.precipitation_probability` is shown as numeric percentages. Confirm the agreed comparison/formatting behavior in the implementation.
-- The supplied `/payo` example uses `lang=fil` and returns Filipino text. Confirm the agreed language code for English and whether `fil` is the intended code for the app's Taglish option.
+## 6. Review Checklist
 
-## 5. Review Checklist
-
-- [ ] All four v1 features and the setup steps are covered.
-- [ ] Each feature owner has read their section.
-- [ ] Checks use the exact field names from the API contract.
-- [ ] The team has confirmed the rain and heat thresholds.
-- [ ] Khair and Fredelina have reviewed the test plan.
-
+- All four v1 features and the setup steps are covered.
+- Each feature owner has read their section.
+- Checks use the exact field names from the API contract.
+- The team has confirmed the rain and heat thresholds.
+- Khair and Fredelina have reviewed the test plan.
