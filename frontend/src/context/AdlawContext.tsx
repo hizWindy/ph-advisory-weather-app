@@ -120,6 +120,41 @@ function saveSnapshot(customCities: CityWeather[], news: NewsItem[]): void {
   }
 }
 
+function mapRawCities(
+  rawCities: unknown[],
+  fallbackCatalog: CityWeather[]
+): CityWeather[] {
+  const byId = new Map(fallbackCatalog.map((c) => [c.id, c]));
+  const byName = new Map(fallbackCatalog.map((c) => [c.name.toLowerCase(), c]));
+
+  return rawCities.map((item: unknown) => {
+    const obj =
+      typeof item === 'object' && item !== null
+        ? (item as Record<string, unknown>)
+        : {};
+    const rawId =
+      typeof item === 'string'
+        ? item
+        : (obj.id ?? obj.slug ?? obj.name ?? '');
+    const rawName =
+      typeof item === 'string'
+        ? item
+        : (obj.name ?? obj.city ?? String(rawId));
+
+    const template =
+      byId.get(String(rawId)) ||
+      byName.get(String(rawName).toLowerCase()) ||
+      fallbackCatalog[0];
+
+    return {
+      ...template,
+      ...obj,
+      id: String(rawId),
+      name: String(rawName),
+    } as CityWeather;
+  });
+}
+
 interface AdlawContextValue {
   cities: CityWeather[];
   citiesLoading: boolean;
@@ -188,84 +223,11 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
   const [citiesLoading, setCitiesLoading] = useState<boolean>(true);
   const [citiesError, setCitiesError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-
-    async function fetchCities() {
-      setCitiesLoading(true);
-      setCitiesError(null);
-      try {
-        const rawCities = await getCities();
-        if (!active) return;
-
-        const byId = new Map(fallbackCatalog.map((c) => [c.id, c]));
-        const byName = new Map(
-          fallbackCatalog.map((c) => [c.name.toLowerCase(), c])
-        );
-
-        const mapped: CityWeather[] = rawCities.map((item: unknown) => {
-          const obj =
-            typeof item === 'object' && item !== null
-              ? (item as Record<string, unknown>)
-              : {};
-          const rawId =
-            typeof item === 'string'
-              ? item
-              : (obj.id ?? obj.slug ?? obj.name ?? '');
-          const rawName =
-            typeof item === 'string'
-              ? item
-              : (obj.name ?? obj.city ?? String(rawId));
-
-          const template =
-            byId.get(String(rawId)) ||
-            byName.get(String(rawName).toLowerCase()) ||
-            fallbackCatalog[0];
-
-          return {
-            ...template,
-            ...obj,
-            id: String(rawId),
-            name: String(rawName),
-          } as CityWeather;
-        });
-
-        setApiCities(mapped);
-      } catch {
-        if (active) {
-          setApiCities([]);
-          setCitiesError('Could not load cities. Please check your connection.');
-        }
-      } finally {
-        if (active) setCitiesLoading(false);
-      }
-    }
-
-    fetchCities();
-    return () => {
-      active = false;
-    };
-  }, [fallbackCatalog]);
-
   const [customCities, setCustomCities] = useState<CityWeather[]>(
     initial.customCities || []
   );
   const [newsItems, setNewsItems] = useState<NewsItem[]>(NEWS_ITEMS);
   const [refreshOffset, setRefreshOffset] = useState(0);
-
-  const cities = useMemo(() => {
-    const merged = [...apiCities, ...customCities];
-    if (refreshOffset === 0) return merged;
-    return merged.map((c, idx) => ({
-      ...c,
-      humidity: Math.min(
-        95,
-        Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))
-      ),
-    }));
-  }, [apiCities, customCities, refreshOffset]);
-
-  const approvedCities = useMemo(() => getApproved20Cities(cities), [cities]);
 
   const [activeCityId, setActiveCityId] = useState<string>(
     initial.activeCityId || 'manila-metro-manila'
@@ -331,7 +293,42 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const offlineTimerRef = useRef<number | null>(null);
 
-  // Initial load + 1-minute (60,000ms) slow-connection/offline timeout flow
+  const fetchCitiesData = useCallback(async () => {
+    setCitiesLoading(true);
+    setCitiesError(null);
+    try {
+      const rawCities = await getCities();
+      const mapped = mapRawCities(rawCities, fallbackCatalog);
+      setApiCities(mapped);
+      setUsingCachedData(false);
+      setOfflineTimedOut(false);
+    } catch {
+      setApiCities([]);
+      setCitiesError(
+        preferences.language === 'tl'
+          ? 'Hindi ma-load ang mga lungsod. Pakisuri ang koneksyon.'
+          : 'Could not load cities. Please check your connection.'
+      );
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setUsingCachedData(true);
+      }
+    } finally {
+      setCitiesLoading(false);
+    }
+  }, [fallbackCatalog, preferences.language]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      await fetchCitiesData();
+      if (!active) return;
+    })();
+    return () => {
+      active = false;
+    };
+  }, [fetchCitiesData]);
+
+  // Initial load + offline/online transitions
   useEffect(() => {
     const clearOfflineTimer = () => {
       if (offlineTimerRef.current !== null) {
@@ -340,26 +337,33 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     };
 
+    const startOfflineTimeout = () => {
+      clearOfflineTimer();
+      offlineTimerRef.current = window.setTimeout(() => {
+        setIsLoading(false);
+        setOfflineTimedOut(true);
+      }, OFFLINE_TIMEOUT_MS);
+    };
+
     const onlineNow = typeof navigator !== 'undefined' ? navigator.onLine : true;
 
     let initTimer: number | null = null;
     if (onlineNow) {
-      // Save fresh snapshot on successful online load
       initTimer = window.setTimeout(() => {
+        const savedIso = new Date().toISOString();
         saveSnapshot(customCities, NEWS_ITEMS);
-        setLastSavedAt(new Date().toISOString());
+        setLastSavedAt(savedIso);
         setIsLoading(false);
         setOfflineTimedOut(false);
         setUsingCachedData(false);
       }, 420);
     } else {
-      // Offline on reload: keep skeleton loading active up to 60,000ms before timing out
       setIsLoading(true);
       setOfflineTimedOut(false);
-      offlineTimerRef.current = window.setTimeout(() => {
-        setIsLoading(false);
-        setOfflineTimedOut(true);
-      }, OFFLINE_TIMEOUT_MS);
+      if (loadSnapshot()) {
+        setUsingCachedData(true);
+      }
+      startOfflineTimeout();
     }
 
     const clockId = window.setInterval(() => {
@@ -380,12 +384,23 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
       setOfflineTimedOut(false);
       setUsingCachedData(false);
       setIsLoading(false);
+      const savedIso = new Date().toISOString();
       saveSnapshot(customCities, NEWS_ITEMS);
-      setLastSavedAt(new Date().toISOString());
+      setLastSavedAt(savedIso);
+      void fetchCitiesData();
     };
 
     const handleOffline = () => {
       setIsOnline(false);
+      if (loadSnapshot()) {
+        setUsingCachedData(true);
+      }
+      setCitiesError(
+        preferences.language === 'tl'
+          ? 'Walang koneksyon sa internet. Naka-offline mode.'
+          : 'You are offline. Showing cached data when available.'
+      );
+      startOfflineTimeout();
     };
 
     window.addEventListener('online', handleOnline);
@@ -416,6 +431,26 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
     setUsingCachedData(true);
     setIsLoading(false);
   }, []);
+
+  const cities = useMemo(() => {
+    const source =
+      apiCities.length > 0
+        ? apiCities
+        : !isOnline || citiesError
+          ? fallbackCatalog
+          : [];
+    const merged = [...source, ...customCities];
+    if (refreshOffset === 0) return merged;
+    return merged.map((c, idx) => ({
+      ...c,
+      humidity: Math.min(
+        95,
+        Math.max(50, c.humidity + ((idx + refreshOffset) % 2 === 0 ? 1 : -1))
+      ),
+    }));
+  }, [apiCities, customCities, refreshOffset, isOnline, citiesError, fallbackCatalog]);
+
+  const approvedCities = useMemo(() => getApproved20Cities(cities), [cities]);
 
   // Persist user state to localStorage
   useEffect(() => {
@@ -539,15 +574,31 @@ export const AdlawProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const refreshWeather = useCallback(async () => {
     setIsRefreshing(true);
-    await new Promise((r) => setTimeout(r, 600));
-    setNow(new Date());
-    setRefreshOffset((v) => v + 1);
-    if (typeof navigator === 'undefined' || navigator.onLine) {
+    try {
+      const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!online) {
+        if (loadSnapshot()) {
+          setUsingCachedData(true);
+        }
+        setCitiesError(
+          preferences.language === 'tl'
+            ? 'Walang koneksyon sa internet. Naka-offline mode.'
+            : 'You are offline. Showing cached data when available.'
+        );
+        return;
+      }
+
+      await fetchCitiesData();
+      setNow(new Date());
+      setRefreshOffset((v) => v + 1);
+      const savedIso = new Date().toISOString();
       saveSnapshot(customCities, newsItems);
-      setLastSavedAt(new Date().toISOString());
+      setLastSavedAt(savedIso);
+      setUsingCachedData(false);
+    } finally {
+      setIsRefreshing(false);
     }
-    setIsRefreshing(false);
-  }, [customCities, newsItems]);
+  }, [customCities, newsItems, fetchCitiesData, preferences.language]);
 
   const locateNearestCity = useCallback(async (): Promise<CityWeather | null> => {
     if (!('geolocation' in navigator)) return activeCity;
