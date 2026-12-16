@@ -5,7 +5,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
-  ClockIcon,
   HomeIcon,
   MapPinIcon,
   XMarkIcon,
@@ -21,7 +20,7 @@ interface PlannerFormModalProps {
 export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
   onClose,
 }) => {
-  const { planner, savePlanner, preferences, cities } = useAdlaw();
+  const { planner, savePlanner, preferences, approvedCities } = useAdlaw();
   const lang = preferences.language;
 
   const [draft, setDraft] = useState<PlannerConfig>(() =>
@@ -31,7 +30,7 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
   const [bulkUwi, setBulkUwi] = useState(planner.days.mon.uwiTime);
   const [perDayOpen, setPerDayOpen] = useState(false);
 
-  const cityNames = cities.slice(0, 30).map((c) => c.name);
+  const cityNames = approvedCities.map((c) => c.name);
 
   const toggleDay = (d: DayKey) => {
     setDraft((prev) => ({
@@ -48,26 +47,6 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
       const next = { ...prev.days };
       DAY_ORDER.forEach((d) => {
         next[d] = { ...next[d], enabled: d !== 'sat' && d !== 'sun' };
-      });
-      return { ...prev, days: next };
-    });
-  };
-
-  const selectAll = () => {
-    setDraft((prev) => {
-      const next = { ...prev.days };
-      DAY_ORDER.forEach((d) => {
-        next[d] = { ...next[d], enabled: true };
-      });
-      return { ...prev, days: next };
-    });
-  };
-
-  const clearAll = () => {
-    setDraft((prev) => {
-      const next = { ...prev.days };
-      DAY_ORDER.forEach((d) => {
-        next[d] = { ...next[d], enabled: false };
       });
       return { ...prev, days: next };
     });
@@ -106,7 +85,8 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex flex-col justify-end p-2 pt-8"
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="fixed lg:absolute inset-0 z-50 flex flex-col justify-end lg:justify-center lg:items-center p-3 lg:p-6"
       style={{
         backgroundColor: 'color-mix(in oklch, #0d192b 45%, transparent)',
       }}
@@ -116,27 +96,27 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Planner form"
-        initial={{ y: 40, opacity: 0 }}
+        initial={{ y: 36, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 40, opacity: 0 }}
+        exit={{ y: 36, opacity: 0 }}
+        transition={{ duration: 0.2, ease: 'easeOut' }}
         onSubmit={handleSave}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-full rounded-[32px] border flex flex-col overflow-hidden"
+        className="w-full max-w-[560px] max-h-[88dvh] rounded-[12px] border flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--adlaw-surface)',
           borderColor: 'var(--adlaw-border-strong)',
           boxShadow: '0 20px 48px color-mix(in oklch, #0d192b 35%, transparent)',
         }}
       >
-        {/* Scrollable body */}
-        <div className="scroll-y no-scrollbar p-6 space-y-6 flex-1">
+        <div className="scroll-y no-scrollbar p-6 space-y-6 flex-1 min-h-0">
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2
                 className="type-25 font-bold"
                 style={{ color: 'var(--adlaw-ink)' }}
               >
-                {lang === 'tl' ? 'Planner form' : 'Planner form'}
+                {lang === 'tl' ? 'I-edit ang Planner' : 'Edit Planner'}
               </h2>
               <p
                 className="type-16 mt-1"
@@ -151,21 +131,30 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={lang === 'tl' ? 'Isara' : 'Close'}
-              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-[8px] flex items-center justify-center cursor-pointer"
               style={{ color: 'var(--adlaw-ink)' }}
             >
               <XMarkIcon className="w-6 h-6" />
             </button>
           </div>
 
-          {/* Aling mga araw? */}
           <div className="space-y-3">
-            <div
-              className="type-20 font-bold"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {lang === 'tl' ? 'Aling mga araw?' : 'Which days?'}
+            <div className="flex items-center justify-between gap-2">
+              <div
+                className="type-20 font-bold"
+                style={{ color: 'var(--adlaw-ink)' }}
+              >
+                {lang === 'tl' ? 'Mga Araw (Lun–Lin)' : 'Days (Mon–Sun)'}
+              </div>
+              <button
+                type="button"
+                onClick={selectMonFri}
+                className="adlaw-btn-ghost px-1"
+              >
+                {lang === 'tl' ? 'Lun–Biy' : 'Mon–Fri'}
+              </button>
             </div>
+
             <div className="grid grid-cols-4 gap-2">
               {DAY_ORDER.map((d) => {
                 const active = draft.days[d].enabled;
@@ -174,14 +163,14 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
                     key={d}
                     type="button"
                     onClick={() => toggleDay(d)}
-                    className="adlaw-focus min-h-[44px] px-2 rounded-xl type-16 font-bold inline-flex items-center justify-center gap-1 cursor-pointer border transition-colors"
+                    className="adlaw-focus min-h-[44px] px-2 rounded-[8px] type-16 font-bold inline-flex items-center justify-center gap-1 cursor-pointer border"
                     style={{
                       backgroundColor: active
                         ? 'var(--adlaw-cta)'
                         : 'transparent',
                       borderColor: active
-                        ? 'var(--adlaw-ink)'
-                        : 'var(--adlaw-border)',
+                        ? 'var(--adlaw-cta)'
+                        : 'var(--adlaw-border-strong)',
                       color: active
                         ? 'var(--adlaw-ink-on-cta)'
                         : 'var(--adlaw-ink)',
@@ -193,91 +182,54 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
                 );
               })}
             </div>
-
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={selectMonFri}
-                className="adlaw-btn-ghost px-1"
-              >
-                {lang === 'tl' ? 'Piliin Lun–Biy' : 'Select Mon–Fri'}
-              </button>
-              <button
-                type="button"
-                onClick={selectAll}
-                className="adlaw-btn-ghost px-1"
-              >
-                {lang === 'tl' ? 'Piliin lahat' : 'Select all'}
-              </button>
-              <button
-                type="button"
-                onClick={clearAll}
-                className="adlaw-btn-ghost px-1"
-              >
-                {lang === 'tl' ? 'Alisin lahat' : 'Clear all'}
-              </button>
-            </div>
           </div>
 
-          {/* Oras ng biyahe */}
           <div className="space-y-3">
             <div
               className="type-20 font-bold"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {lang === 'tl' ? 'Oras ng biyahe' : 'Commute times'}
+              {lang === 'tl' ? 'Oras ng Biyahe' : 'Commute Times'}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label
-                  htmlFor="bulk-alis-time"
-                  className="block type-16 font-medium"
+                  htmlFor="modal-bulk-alis"
+                  className="block type-16 font-bold"
                   style={{ color: 'var(--adlaw-ink)' }}
                 >
                   {lang === 'tl' ? 'Oras ng Alis' : 'Departure'}
                 </label>
                 <input
-                  id="bulk-alis-time"
+                  id="modal-bulk-alis"
                   type="time"
                   value={bulkAlis}
                   onChange={(e) =>
                     handleBulkTimeChange('alisTime', e.target.value)
                   }
-                  className="adlaw-input tabular-nums"
+                  className="adlaw-time-input tabular-nums text-[#0d192b]"
                 />
               </div>
 
               <div className="space-y-1">
                 <label
-                  htmlFor="bulk-uwi-time"
-                  className="block type-16 font-medium"
+                  htmlFor="modal-bulk-uwi"
+                  className="block type-16 font-bold"
                   style={{ color: 'var(--adlaw-ink)' }}
                 >
                   {lang === 'tl' ? 'Oras ng Uwi' : 'Return'}
                 </label>
                 <input
-                  id="bulk-uwi-time"
+                  id="modal-bulk-uwi"
                   type="time"
                   value={bulkUwi}
                   onChange={(e) =>
                     handleBulkTimeChange('uwiTime', e.target.value)
                   }
-                  className="adlaw-input tabular-nums"
+                  className="adlaw-time-input tabular-nums text-[#0d192b]"
                 />
               </div>
-            </div>
-
-            <div
-              className="flex items-center gap-2 type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              <ClockIcon className="w-5 h-5 shrink-0" />
-              <span>
-                {lang === 'tl'
-                  ? 'Ilalapat sa bawat napiling araw.'
-                  : 'Applied to each selected day.'}
-              </span>
             </div>
 
             <button
@@ -327,54 +279,36 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
                       </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label
-                          htmlFor={`alis-${d}`}
-                          className="block type-16"
-                          style={{ color: 'var(--adlaw-ink-muted)' }}
-                        >
-                          {lang === 'tl' ? 'Alis' : 'Depart'}
-                        </label>
-                        <input
-                          id={`alis-${d}`}
-                          type="time"
-                          value={draft.days[d].alisTime}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              days: {
-                                ...prev.days,
-                                [d]: { ...prev.days[d], alisTime: e.target.value },
-                              },
-                            }))
-                          }
-                          className="adlaw-input tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor={`uwi-${d}`}
-                          className="block type-16"
-                          style={{ color: 'var(--adlaw-ink-muted)' }}
-                        >
-                          {lang === 'tl' ? 'Uwi' : 'Return'}
-                        </label>
-                        <input
-                          id={`uwi-${d}`}
-                          type="time"
-                          value={draft.days[d].uwiTime}
-                          onChange={(e) =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              days: {
-                                ...prev.days,
-                                [d]: { ...prev.days[d], uwiTime: e.target.value },
-                              },
-                            }))
-                          }
-                          className="adlaw-input tabular-nums"
-                        />
-                      </div>
+                      <input
+                        aria-label={`${getDayLabel(d, lang)} Alis`}
+                        type="time"
+                        value={draft.days[d].alisTime}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            days: {
+                              ...prev.days,
+                              [d]: { ...prev.days[d], alisTime: e.target.value },
+                            },
+                          }))
+                        }
+                        className="adlaw-time-input tabular-nums text-[#0d192b]"
+                      />
+                      <input
+                        aria-label={`${getDayLabel(d, lang)} Uwi`}
+                        type="time"
+                        value={draft.days[d].uwiTime}
+                        onChange={(e) =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            days: {
+                              ...prev.days,
+                              [d]: { ...prev.days[d], uwiTime: e.target.value },
+                            },
+                          }))
+                        }
+                        className="adlaw-time-input tabular-nums text-[#0d192b]"
+                      />
                     </div>
                   </div>
                 ))}
@@ -382,7 +316,6 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
             )}
           </div>
 
-          {/* Ruta */}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div
@@ -405,45 +338,49 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
 
             <div className="space-y-1">
               <label
-                htmlFor="route-origin"
-                className="block type-16 font-medium"
+                htmlFor="modal-route-origin"
+                className="block type-16 font-bold"
                 style={{ color: 'var(--adlaw-ink)' }}
               >
                 {lang === 'tl' ? 'Aalis mula sa' : 'Departing from'}
               </label>
               <div className="relative">
                 <HomeIcon
-                  className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   style={{ color: 'var(--adlaw-ink-muted)' }}
                 />
-                <input
-                  id="route-origin"
-                  list="adlaw-route-cities"
+                <select
+                  id="modal-route-origin"
                   value={draft.originCity}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, originCity: e.target.value }))
                   }
-                  className="adlaw-input pl-12"
-                />
+                  className="adlaw-input pl-10"
+                >
+                  {cityNames.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
             <div className="space-y-1">
               <label
-                htmlFor="route-destination"
-                className="block type-16 font-medium"
+                htmlFor="modal-route-destination"
+                className="block type-16 font-bold"
                 style={{ color: 'var(--adlaw-ink)' }}
               >
                 {lang === 'tl' ? 'Papunta sa' : 'Going to'}
               </label>
               <div className="relative">
                 <MapPinIcon
-                  className="w-5 h-5 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-5 h-5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                   style={{ color: 'var(--adlaw-ink-muted)' }}
                 />
-                <input
-                  id="route-destination"
-                  list="adlaw-route-cities"
+                <select
+                  id="modal-route-destination"
                   value={draft.destinationCity}
                   onChange={(e) =>
                     setDraft((p) => ({
@@ -451,22 +388,21 @@ export const PlannerFormModal: React.FC<PlannerFormModalProps> = ({
                       destinationCity: e.target.value,
                     }))
                   }
-                  className="adlaw-input pl-12"
-                />
+                  className="adlaw-input pl-10"
+                >
+                  {cityNames.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-
-            <datalist id="adlaw-route-cities">
-              {cityNames.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
           </div>
         </div>
 
-        {/* Sticky Footer */}
         <div
-          className="p-4 border-t flex items-center justify-between gap-4"
+          className="p-4 border-t flex items-center justify-between gap-4 shrink-0"
           style={{
             backgroundColor: 'var(--adlaw-surface)',
             borderColor: 'var(--adlaw-border)',

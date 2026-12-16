@@ -1,24 +1,27 @@
 import React from 'react';
-import { CheckIcon } from '@heroicons/react/24/solid';
+import { CheckIcon, XMarkIcon } from '@heroicons/react/24/solid';
 
 interface ToggleRowProps {
   id: string;
   icon: React.ReactNode;
   title: string;
-  subtitle: string;
   checked: boolean;
+  isDarkMode?: boolean;
   onToggle: () => void;
 }
 
 /**
- * Full-row tappable toggle (min-h 44px) with explicit Heroicon checkmark when active.
+ * Full-row tappable toggle (min-h 44px):
+ * - Displays ONLY title, ON/OFF state label, and switch track/thumb (no sub-text).
+ * - ON: explicit Heroicons CheckIcon inside active toggle (#672536/#fff9e1 Light, #d8e96a/#0d192b Dark).
+ * - OFF in Light Mode: #672536 outline with #672536 XMarkIcon inside off toggle.
  */
 export const ToggleRow: React.FC<ToggleRowProps> = ({
   id,
   icon,
   title,
-  subtitle,
   checked,
+  isDarkMode = false,
   onToggle,
 }) => {
   return (
@@ -28,49 +31,71 @@ export const ToggleRow: React.FC<ToggleRowProps> = ({
       role="switch"
       aria-checked={checked}
       onClick={onToggle}
-      className="adlaw-focus w-full min-h-[44px] py-2 flex items-center justify-between gap-4 text-left cursor-pointer rounded-2xl transition-colors"
+      className="adlaw-focus w-full min-h-[44px] py-2 px-1 flex items-center justify-between gap-3 text-left cursor-pointer rounded-[8px]"
     >
-      <div className="flex items-start gap-4 flex-1 min-w-0">
-        <div
-          className="mt-1 shrink-0"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="shrink-0" style={{ color: 'var(--adlaw-ink)' }}>
           {icon}
         </div>
-        <div className="min-w-0">
-          <div className="type-16 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
-            {title}
-          </div>
-          <div
-            className="type-16"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {subtitle}
-          </div>
-        </div>
+        <span
+          className="type-16 font-bold truncate"
+          style={{ color: 'var(--adlaw-ink)' }}
+        >
+          {title}
+        </span>
       </div>
 
-      <span
-        aria-hidden="true"
-        className="shrink-0 w-14 h-8 rounded-full p-1 flex items-center transition-colors border"
-        style={{
-          backgroundColor: checked ? 'var(--adlaw-cta)' : 'var(--adlaw-track)',
-          borderColor: 'var(--adlaw-border-strong)',
-          justifyContent: checked ? 'flex-end' : 'flex-start',
-        }}
-      >
+      <div className="flex items-center gap-2 shrink-0">
         <span
-          className="w-6 h-6 rounded-full flex items-center justify-center transition-transform"
+          className="type-16 font-bold tabular-nums"
           style={{
-            backgroundColor: checked
-              ? 'var(--adlaw-ink-on-cta)'
-              : 'var(--adlaw-ink-muted)',
-            color: checked ? 'var(--adlaw-cta)' : 'var(--adlaw-surface)',
+            color: checked ? 'var(--adlaw-ink)' : 'var(--adlaw-ink-muted)',
           }}
         >
-          {checked && <CheckIcon className="w-4 h-4" />}
+          {checked ? 'ON' : 'OFF'}
         </span>
-      </span>
+        <span
+          aria-hidden="true"
+          className="w-14 h-8 rounded-full p-1 flex items-center border-2"
+          style={{
+            backgroundColor: checked
+              ? 'var(--adlaw-cta)'
+              : isDarkMode
+              ? 'var(--adlaw-track)'
+              : '#fff9e1',
+            borderColor: checked
+              ? 'var(--adlaw-cta)'
+              : isDarkMode
+              ? 'var(--adlaw-border-strong)'
+              : '#672536',
+            justifyContent: checked ? 'flex-end' : 'flex-start',
+          }}
+        >
+          <span
+            className="w-5 h-5 rounded-full flex items-center justify-center"
+            style={{
+              backgroundColor: checked
+                ? 'var(--adlaw-ink-on-cta)'
+                : isDarkMode
+                ? 'var(--adlaw-ink-muted)'
+                : 'transparent',
+              border:
+                !checked && !isDarkMode ? '1.5px solid #672536' : 'none',
+              color: checked
+                ? 'var(--adlaw-cta)'
+                : isDarkMode
+                ? 'var(--adlaw-surface)'
+                : '#672536',
+            }}
+          >
+            {checked ? (
+              <CheckIcon className="w-3.5 h-3.5" />
+            ) : (
+              <XMarkIcon className="w-3.5 h-3.5" />
+            )}
+          </span>
+        </span>
+      </div>
     </button>
   );
 };

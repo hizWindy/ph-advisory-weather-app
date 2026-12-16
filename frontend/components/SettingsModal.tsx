@@ -137,11 +137,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               id="settings-dark-mode"
               icon={<MoonIcon className="w-6 h-6" />}
               title="Dark mode"
-              subtitle={
-                lang === 'tl'
-                  ? 'Awtomatikong naka-on mula 6 PM'
-                  : 'Turns on automatically from 6 PM'
-              }
               checked={draft.darkMode}
               onToggle={() => {
                 const nextDark = !draft.darkMode;
@@ -158,11 +153,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               id="settings-language"
               icon={<LanguageIcon className="w-6 h-6" />}
               title={lang === 'tl' ? 'Wikang Tagalog' : 'Tagalog language'}
-              subtitle={
-                lang === 'tl'
-                  ? 'Tagalog ang payo at mga label'
-                  : 'Advice and labels in Tagalog'
-              }
               checked={draft.language === 'tl'}
               onToggle={() => {
                 const nextLang = draft.language === 'tl' ? 'en' : 'tl';
@@ -175,12 +165,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               id="settings-gps"
               icon={<ViewfinderCircleIcon className="w-6 h-6" />}
               title="GPS Auto-Location"
-              subtitle={
-                gpsStatus ||
-                (lang === 'tl'
-                  ? 'Gamitin ang GPS para sa pinakamalapit na lungsod'
-                  : 'Use GPS for the nearest city')
-              }
               checked={draft.gpsAutoLocation}
               onToggle={handleGpsToggle}
             />

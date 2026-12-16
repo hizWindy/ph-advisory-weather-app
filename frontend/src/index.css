@@ -3,18 +3,19 @@
 :root {
   /* Locked 60-30-10 Light Mode Tokens */
   --adlaw-bg: #CAE7DF;
-  --adlaw-surface: #f4f9dc;
-  --adlaw-tile: color-mix(in oklch, #CAE7DF 50%, #f4f9dc);
-  --adlaw-tile-elevated: color-mix(in oklch, #CAE7DF 32%, #f4f9dc);
-  --adlaw-cta: #FEF0A4;
-  --adlaw-cta-btn: #FEF0A4;
+  --adlaw-surface: #fff9e1;
+  --adlaw-tile: color-mix(in oklch, #fff9e1 92%, #672536);
+  --adlaw-tile-elevated: color-mix(in oklch, #fff9e1 86%, #672536);
+  --adlaw-cta: #672536;
+  --adlaw-cta-btn: #672536;
   --adlaw-ink: #0d192b;
-  --adlaw-ink-muted: #28666E;
-  --adlaw-ink-on-cta: #0d192b;
-  --adlaw-border: color-mix(in oklch, #0d192b 22%, #CAE7DF);
-  --adlaw-border-strong: color-mix(in oklch, #0d192b 55%, #CAE7DF);
-  --adlaw-track: color-mix(in oklch, #CAE7DF 65%, #f4f9dc);
-  --adlaw-nav-bg: color-mix(in oklch, #f4f9dc 88%, #CAE7DF);
+  --adlaw-ink-muted: color-mix(in oklch, #0d192b 72%, #fff9e1);
+  --adlaw-ink-on-cta: #fff9e1;
+  --adlaw-border: color-mix(in oklch, #672536 22%, #fff9e1);
+  --adlaw-border-strong: color-mix(in oklch, #672536 52%, #fff9e1);
+  --adlaw-track: color-mix(in oklch, #fff9e1 82%, #672536);
+  --adlaw-nav-bg: color-mix(in oklch, #fff9e1 96%, #672536);
+  --adlaw-input-bg: #fff9e1;
 
   /* Strict 8pt Spacing Tokens */
   --space-4: 4px;
@@ -24,27 +25,28 @@
   --space-32: 32px;
   --space-48: 48px;
 
-  /* Strict Border Radius: outer = inner + padding (8 + 24 = 32) */
+  /* Crisp Restrained Corner Radii (max 8px-12px, outer = inner + padding) */
+  --radius-inner: 4px;
   --radius-tile: 8px;
-  --radius-card: 32px;
-  --radius-pill: 9999px;
+  --radius-card: 12px;
 }
 
 .dark {
   /* Locked 60-30-10 Dark Mode Tokens & Stepped Elevation */
   --adlaw-bg: #0d192b;
   --adlaw-surface: #192e43;
-  --adlaw-tile: #033F63;
-  --adlaw-tile-elevated: #28666E;
+  --adlaw-tile: color-mix(in oklch, #192e43 88%, #d8e96a);
+  --adlaw-tile-elevated: color-mix(in oklch, #192e43 80%, #d8e96a);
   --adlaw-cta: #d8e96a;
-  --adlaw-cta-btn: #FEDC97;
-  --adlaw-ink: #f4f9dc;
-  --adlaw-ink-muted: #CAE7DF;
+  --adlaw-cta-btn: #d8e96a;
+  --adlaw-ink: #fff9e1;
+  --adlaw-ink-muted: color-mix(in oklch, #fff9e1 76%, #192e43);
   --adlaw-ink-on-cta: #0d192b;
-  --adlaw-border: color-mix(in oklch, #CAE7DF 24%, #0d192b);
-  --adlaw-border-strong: color-mix(in oklch, #CAE7DF 48%, #0d192b);
-  --adlaw-track: #033F63;
-  --adlaw-nav-bg: color-mix(in oklch, #192e43 92%, #0d192b);
+  --adlaw-border: color-mix(in oklch, #fff9e1 18%, #192e43);
+  --adlaw-border-strong: color-mix(in oklch, #d8e96a 48%, #192e43);
+  --adlaw-track: color-mix(in oklch, #192e43 82%, #d8e96a);
+  --adlaw-nav-bg: color-mix(in oklch, #192e43 96%, #d8e96a);
+  --adlaw-input-bg: #fff9e1;
 }
 
 * {
@@ -96,91 +98,61 @@ body,
   line-height: 1.05;
 }
 
-/* Strict 9:16 Mobile Frame on Desktop, Full-Bleed on Mobile */
-.adlaw-stage {
+/* Responsive Mobile Shell (< 1024px) Contained Within Viewport */
+.adlaw-mobile-shell {
+  position: relative;
   width: 100%;
   height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(
-    145deg in oklch,
-    #0d192b 0%,
-    #192e43 50%,
-    #033F63 100%
-  );
-  padding: 16px;
-}
-
-.adlaw-phone-frame {
-  position: relative;
-  height: min(880px, calc(100dvh - 32px));
-  aspect-ratio: 9 / 16;
-  max-width: 100%;
-  border-radius: 32px;
+  max-height: 100dvh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   background-color: var(--adlaw-bg);
-  border: 2px solid color-mix(in oklch, var(--adlaw-ink) 20%, var(--adlaw-bg));
-  box-shadow: 0 24px 64px color-mix(in oklch, #0d192b 45%, transparent);
 }
 
-@media (max-width: 520px) {
-  .adlaw-stage {
-    padding: 0;
-    background: var(--adlaw-bg);
-  }
-  .adlaw-phone-frame {
-    width: 100%;
-    height: 100dvh;
-    aspect-ratio: auto;
-    border-radius: 0;
-    border: none;
-    box-shadow: none;
-  }
-}
-
-/* OKLCH Locked-Palette Background Canvas with Iridescent Sheen */
+/* OKLCH Locked-Palette 60% Background Canvas with Low-Contrast Iridescent Sheen & Explicit Middle Stop */
 .adlaw-canvas-light {
-  background:
+  background-color: #CAE7DF;
+  background-image:
     radial-gradient(
-      90% 55% at 15% 10%,
-      color-mix(in oklch, #FEF0A4 42%, #CAE7DF) 0%,
-      color-mix(in oklch, #f4f9dc 30%, #CAE7DF) 50%,
+      85% 55% at 15% 10%,
+      color-mix(in oklch, #fff9e1 38%, #CAE7DF) 0%,
+      color-mix(in oklch, #672536 8%, #CAE7DF) 50%,
       transparent 100%
     ),
     radial-gradient(
-      80% 50% at 90% 85%,
-      color-mix(in oklch, #f4f9dc 45%, #CAE7DF) 0%,
-      color-mix(in oklch, #CAE7DF 85%, #f4f9dc) 50%,
+      80% 50% at 88% 88%,
+      color-mix(in oklch, #fff9e1 32%, #CAE7DF) 0%,
+      color-mix(in oklch, #CAE7DF 86%, #fff9e1) 50%,
       #CAE7DF 100%
     ),
     linear-gradient(
       165deg in oklch,
       #CAE7DF 0%,
-      color-mix(in oklch, #CAE7DF 78%, #f4f9dc) 50%,
+      color-mix(in oklch, #CAE7DF 84%, #fff9e1) 50%,
       #CAE7DF 100%
     );
 }
 
 .adlaw-canvas-dark {
-  background:
+  background-color: #0d192b;
+  background-image:
     radial-gradient(
       85% 50% at 15% 10%,
-      color-mix(in oklch, #28666E 36%, #0d192b) 0%,
-      color-mix(in oklch, #033F63 28%, #0d192b) 50%,
+      color-mix(in oklch, #192e43 65%, #0d192b) 0%,
+      color-mix(in oklch, #d8e96a 8%, #0d192b) 50%,
       transparent 100%
     ),
     radial-gradient(
-      75% 45% at 88% 85%,
-      color-mix(in oklch, #033F63 32%, #0d192b) 0%,
+      75% 45% at 88% 88%,
+      color-mix(in oklch, #192e43 55%, #0d192b) 0%,
+      color-mix(in oklch, #0d192b 82%, #192e43) 50%,
       #0d192b 100%
     ),
     linear-gradient(
       165deg in oklch,
       #0d192b 0%,
-      color-mix(in oklch, #192e43 65%, #0d192b) 50%,
+      color-mix(in oklch, #192e43 58%, #0d192b) 50%,
       #0d192b 100%
     );
 }
@@ -195,19 +167,19 @@ body,
 }
 
 @layer components {
-  /* Calm, flat, low-noise 30% cards with 24px internal padding & 32px outer radius */
+  /* Calm, flat, low-noise 30% cards with 24px internal padding & crisp 12px radius */
   .adlaw-card {
     background-color: var(--adlaw-surface);
     border-radius: var(--radius-card);
     padding: var(--space-24);
     border: 1px solid var(--adlaw-border);
-    box-shadow: 0 4px 16px color-mix(in oklch, #0d192b 8%, transparent);
+    box-shadow: 0 2px 10px color-mix(in oklch, #0d192b 7%, transparent);
     min-width: 0;
     width: 100%;
   }
 
   .dark .adlaw-card {
-    box-shadow: 0 6px 20px color-mix(in oklch, #0d192b 40%, transparent);
+    box-shadow: 0 4px 16px color-mix(in oklch, #0d192b 35%, transparent);
   }
 
   .adlaw-tile {
@@ -224,10 +196,10 @@ body,
   .adlaw-btn-primary {
     min-height: 44px;
     padding: 8px 16px;
-    border-radius: 16px;
+    border-radius: var(--radius-tile);
     background-color: var(--adlaw-cta-btn);
     color: var(--adlaw-ink-on-cta);
-    border: 1.5px solid var(--adlaw-ink);
+    border: 1.5px solid var(--adlaw-cta-btn);
     font-size: 16px;
     font-weight: 700;
     display: inline-flex;
@@ -235,8 +207,8 @@ body,
     justify-content: center;
     gap: 8px;
     cursor: pointer;
-    box-shadow: 0 2px 8px color-mix(in oklch, #0d192b 14%, transparent);
-    transition: transform 150ms ease, background-color 200ms ease;
+    box-shadow: 0 2px 8px color-mix(in oklch, #0d192b 16%, transparent);
+    transition: transform 150ms ease;
   }
 
   .adlaw-btn-primary:active {
@@ -247,14 +219,14 @@ body,
   .adlaw-btn-ghost:focus-visible,
   .adlaw-input:focus-visible,
   .adlaw-focus:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px var(--adlaw-surface), 0 0 0 4px var(--adlaw-ink);
+    outline: 2px solid var(--adlaw-cta);
+    outline-offset: 2px;
   }
 
   .adlaw-btn-ghost {
     min-height: 44px;
     padding: 8px 12px;
-    border-radius: 8px;
+    border-radius: var(--radius-tile);
     background: transparent;
     color: var(--adlaw-ink);
     font-size: 16px;
@@ -272,7 +244,7 @@ body,
     min-height: 44px;
     width: 100%;
     padding: 8px 16px;
-    border-radius: 16px;
+    border-radius: var(--radius-tile);
     font-size: 16px;
     background-color: var(--adlaw-tile);
     color: var(--adlaw-ink);
@@ -282,6 +254,23 @@ body,
   .adlaw-input::placeholder {
     color: var(--adlaw-ink-muted);
     opacity: 0.85;
+  }
+
+  /* Time input surface explicitly light with dark #0d192b text per guardrail */
+  .adlaw-time-input {
+    min-height: 44px;
+    width: 100%;
+    padding: 8px 12px;
+    border-radius: var(--radius-tile);
+    font-size: 16px;
+    background-color: #fff9e1;
+    color: #0d192b;
+    border: 1.5px solid #672536;
+  }
+
+  .adlaw-time-input:focus-visible {
+    outline: 2px solid var(--adlaw-cta);
+    outline-offset: 2px;
   }
 }
 

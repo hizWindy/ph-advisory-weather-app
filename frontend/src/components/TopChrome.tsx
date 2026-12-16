@@ -8,6 +8,28 @@ interface TopChromeProps {
   compact: boolean;
 }
 
+export const PagasaDisclaimerBar: React.FC<{ lang: 'tl' | 'en' }> = ({
+  lang,
+}) => (
+  <div className="text-center pb-1">
+    <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+      {lang === 'tl'
+        ? 'Hindi opisyal na ulat ng panahon. Tingnan ang '
+        : 'Not an official weather forecast. Check '}
+      <a
+        href="https://www.pagasa.dost.gov.ph/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="adlaw-focus font-bold underline underline-offset-4"
+        style={{ color: 'var(--adlaw-ink)' }}
+      >
+        PAGASA
+      </a>
+      .
+    </p>
+  </div>
+);
+
 export const TopChrome: React.FC<TopChromeProps> = ({ compact }) => {
   const {
     now,
@@ -26,24 +48,8 @@ export const TopChrome: React.FC<TopChromeProps> = ({ compact }) => {
         paddingBottom: compact ? '4px' : '8px',
       }}
     >
-      {/* Persistent Top PAGASA Disclaimer inside Safe Area */}
-      <div className="text-center pb-1">
-        <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-          {lang === 'tl'
-            ? 'Hindi opisyal na forecast. Tingnan ang '
-            : 'Not an official forecast. Check '}
-          <a
-            href="https://www.pagasa.dost.gov.ph/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="adlaw-focus font-bold underline underline-offset-4"
-            style={{ color: 'var(--adlaw-ink)' }}
-          >
-            PAGASA
-          </a>
-          .
-        </p>
-      </div>
+      {/* Persistent Single-Link PAGASA Disclaimer inside Safe Area */}
+      <PagasaDisclaimerBar lang={lang} />
 
       {/* Scroll-linked Shrinking Top Header */}
       <div
@@ -52,7 +58,7 @@ export const TopChrome: React.FC<TopChromeProps> = ({ compact }) => {
           minHeight: compact ? '44px' : '52px',
         }}
       >
-        {/* Left: Custom sun-and-advice logo mark only (no ADLAW wordmark) */}
+        {/* Left: Custom ADLAW Sun Logo */}
         <button
           type="button"
           onClick={() => setActiveTab('dashboard')}
@@ -62,7 +68,7 @@ export const TopChrome: React.FC<TopChromeProps> = ({ compact }) => {
           <AdlawLogo size={compact ? 32 : 40} />
         </button>
 
-        {/* Center: Live date and time readout (no pinned city pill) */}
+        {/* Center: Persistent Live Asia/Manila (UTC+8) Date & Time */}
         <div
           className="flex items-center justify-center gap-1.5 min-w-0"
           style={{ color: 'var(--adlaw-ink)' }}
@@ -77,17 +83,17 @@ export const TopChrome: React.FC<TopChromeProps> = ({ compact }) => {
           </span>
         </div>
 
-        {/* Right: Avatar button */}
+        {/* Right: Avatar Settings Drawer Trigger */}
         <button
           type="button"
           onClick={() => setIsAvatarMenuOpen(true)}
-          aria-label={lang === 'tl' ? 'Menu ng profile' : 'Profile menu'}
-          className="adlaw-focus rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition-all duration-200"
+          aria-label={lang === 'tl' ? 'Profile at Settings' : 'Profile and Settings'}
+          className="adlaw-focus rounded-full border flex items-center justify-center cursor-pointer shrink-0 transition-transform duration-150"
           style={{
             width: compact ? '40px' : '44px',
             height: compact ? '40px' : '44px',
             backgroundColor: 'var(--adlaw-cta)',
-            borderColor: 'var(--adlaw-ink)',
+            borderColor: 'var(--adlaw-cta)',
             color: 'var(--adlaw-ink-on-cta)',
           }}
         >

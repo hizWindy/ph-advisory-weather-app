@@ -10,12 +10,23 @@ import { useAdlaw } from '../context/AdlawContext';
 import { PH_PROVINCES } from '../data/phLocations';
 import {
   convertTemp,
+  formatHourLabel,
   formatPressure,
   formatTemp,
   formatWind,
   getHeatTier,
   getHeatTierLabel,
 } from '../utils/weatherHelpers';
+import {
+  BarChart,
+  GaugeChart,
+  LineChart,
+  SparkRing,
+  WindCompass,
+} from '../components/Graphify';
+import { RevealCard } from '../components/RevealCard';
+import { SkeletonCard, SkeletonGraphCard } from '../components/Skeleton';
+import { OfflineTimeoutCard } from '../components/OfflineBanner';
 
 type KlimaMetricKey =
   | 'humidity'
@@ -34,7 +45,15 @@ interface KlimaMetricDef {
 }
 
 export const KlimaView: React.FC = () => {
-  const { klimaCity, setKlimaCityId, cities, preferences } = useAdlaw();
+  const {
+    klimaCity,
+    setKlimaCityId,
+    cities,
+    preferences,
+    isLoading,
+    offlineTimedOut,
+    openLastSavedData,
+  } = useAdlaw();
   const { language: lang, units } = preferences;
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -55,27 +74,6 @@ export const KlimaView: React.FC = () => {
     );
   }, [provinceEntry, placeSearch]);
 
-  const selectKlimaPlace = (placeName: string, provName: string) => {
-    const match = cities.find(
-      (c) =>
-        c.name.toLowerCase() === placeName.toLowerCase() &&
-        c.province.toLowerCase() === provName.toLowerCase()
-    );
-    if (match) {
-      setKlimaCityId(match.id);
-      setPickerOpen(false);
-      setPlaceSearch('');
-    }
-  };
-
-  const tier = getHeatTier(klimaCity.feelsLikeC);
-  const feelsNum = convertTemp(klimaCity.feelsLikeC, units.temp);
-  const airNum = convertTemp(klimaCity.tempC, units.temp);
-  const diffNum = Math.max(0, feelsNum - airNum);
-  const maxBar = units.temp === 'F' ? 120 : 50;
-  const feelsPct = Math.min(100, Math.max(15, (feelsNum / maxBar) * 100));
-  const airPct = Math.min(100, Math.max(15, (airNum / maxBar) * 100));
-
   const uvCategory =
     klimaCity.uvIndex >= 8
       ? lang === 'tl'
@@ -93,7 +91,7 @@ export const KlimaView: React.FC = () => {
     () => [
       {
         key: 'humidity',
-        labelTl: 'Halumigmig',
+        labelTl: 'Humidity',
         labelEn: 'Humidity',
         displayValue: `${klimaCity.humidity}%`,
         normalizedPct: Math.min(100, Math.max(12, klimaCity.humidity)),
@@ -140,7 +138,7 @@ export const KlimaView: React.FC = () => {
       },
       {
         key: 'rain',
-        labelTl: 'Tsansa ng ulan',
+        labelTl: 'Chance ng ulan',
         labelEn: 'Precipitation',
         displayValue: `${klimaCity.rainProb}%`,
         normalizedPct: Math.min(100, Math.max(12, klimaCity.rainProb)),
@@ -148,6 +146,35 @@ export const KlimaView: React.FC = () => {
     ],
     [klimaCity, units, uvCategory]
   );
+
+  if (offlineTimedOut) {
+    return (
+      <OfflineTimeoutCard lang={lang} onOpenLastSaved={openLastSavedData} />
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <SkeletonCard />
+        <SkeletonGraphCard />
+        <SkeletonGraphCard />
+      </div>
+    );
+  }
+
+  const selectKlimaPlace = (placeName: string, provName: string) => {
+    const match = cities.find(
+      (c) =>
+        c.name.toLowerCase() === placeName.toLowerCase() &&
+        c.province.toLowerCase() === provName.toLowerCase()
+    );
+    if (match) {
+      setKlimaCityId(match.id);
+      setPickerOpen(false);
+      setPlaceSearch('');
+    }
+  };
 
   const toggleMetric = (key: KlimaMetricKey) => {
     setSelectedMetrics((prev) => {
@@ -166,6 +193,14 @@ export const KlimaView: React.FC = () => {
     setSelectedMetrics([]);
   };
 
+  const tier = getHeatTier(klimaCity.feelsLikeC);
+  const feelsNum = convertTemp(klimaCity.feelsLikeC, units.temp);
+  const airNum = convertTemp(klimaCity.tempC, units.temp);
+  const diffNum = Math.max(0, feelsNum - airNum);
+  const maxBar = units.temp === 'F' ? 120 : 50;
+  const feelsPct = Math.min(100, Math.max(15, (feelsNum / maxBar) * 100));
+  const airPct = Math.min(100, Math.max(15, (airNum / maxBar) * 100));
+
   const isComparingTwo = selectedMetrics.length === 2;
   const metricA = isComparingTwo
     ? metrics.find((m) => m.key === selectedMetrics[0])
@@ -179,27 +214,23 @@ export const KlimaView: React.FC = () => {
     const keys = new Set([metricA.key, metricB.key]);
     if (keys.has('humidity') && keys.has('wind')) {
       return lang === 'tl'
-        ? `${klimaCity.humidity}% ang halumigmig habang ${formatWind(
+        ? `${klimaCity.humidity}% humidity at ${formatWind(
             klimaCity.windKmh,
             units.wind
-          )} ang hangin sa ${klimaCity.name} — ${
+          )} wind sa ${klimaCity.name} — ${
             klimaCity.windKmh < 16
-              ? 'mas ramdam ang alinsangan dahil banayad ang simoy.'
-              : 'nakatutulong ang malakas na hangin para mabawasan ang alinsangan.'
+              ? 'mas ramdam ang alinsangan dahil mahina ang simoy.'
+              : 'nakatutulong ang hangin para presko pa rin.'
           }`
         : `${klimaCity.humidity}% humidity with ${formatWind(
             klimaCity.windKmh,
             units.wind
-          )} wind in ${klimaCity.name} — ${
-            klimaCity.windKmh < 16
-              ? 'light breeze keeps air feeling muggy.'
-              : 'brisk breeze helps ease the humidity.'
-          }`;
+          )} wind in ${klimaCity.name}.`;
     }
     const labelA = lang === 'tl' ? metricA.labelTl : metricA.labelEn;
     const labelB = lang === 'tl' ? metricB.labelTl : metricB.labelEn;
     return lang === 'tl'
-      ? `Pinaghahambing sa ${klimaCity.name}: ${labelA} (${metricA.displayValue}) at ${labelB} (${metricB.displayValue}).`
+      ? `Comparison sa ${klimaCity.name}: ${labelA} (${metricA.displayValue}) vs ${labelB} (${metricB.displayValue}).`
       : `Comparing in ${klimaCity.name}: ${labelA} (${metricA.displayValue}) vs ${labelB} (${metricB.displayValue}).`;
   };
 
@@ -212,13 +243,13 @@ export const KlimaView: React.FC = () => {
           </h1>
           <p className="type-16 mt-1" style={{ color: 'var(--adlaw-ink-muted)' }}>
             {lang === 'tl'
-              ? 'Kapaligiran ngayon: init, hangin, UV at iba pa'
-              : 'Environment now: heat, wind, UV and more'}
+              ? 'Environmental monitor: heat index, UV, hangin, presyon at visibility'
+              : 'Environmental monitor: heat index, UV, wind, pressure and visibility'}
           </p>
         </div>
 
-        {/* Independent Cascading City Selector Card */}
-        <section className="adlaw-card space-y-4">
+        {/* Independent Cascading City Selector Card (Unlinked from City Picker) */}
+        <RevealCard index={0} className="adlaw-card space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
@@ -242,13 +273,10 @@ export const KlimaView: React.FC = () => {
               aria-expanded={pickerOpen}
             >
               <ArrowsRightLeftIcon className="w-5 h-5 shrink-0" />
-              <span>
-                {lang === 'tl' ? 'Palitan ang lungsod' : 'Switch city'}
-              </span>
+              <span>{lang === 'tl' ? 'Switch City' : 'Switch City'}</span>
             </button>
           </div>
 
-          {/* Independent Cascading Comboboxes (Province -> City) */}
           {pickerOpen && (
             <div
               className="space-y-4 pt-2 border-t"
@@ -257,10 +285,10 @@ export const KlimaView: React.FC = () => {
               <div className="space-y-1">
                 <label
                   htmlFor="klima-province-select"
-                  className="block type-16 font-medium"
+                  className="block type-16 font-bold"
                   style={{ color: 'var(--adlaw-ink)' }}
                 >
-                  {lang === 'tl' ? 'Probinsya o rehiyon' : 'Select a Province'}
+                  {lang === 'tl' ? 'Select a Province' : 'Select a Province'}
                 </label>
                 <select
                   id="klima-province-select"
@@ -282,10 +310,10 @@ export const KlimaView: React.FC = () => {
               <div className="space-y-2">
                 <label
                   htmlFor="klima-city-combobox"
-                  className="block type-16 font-medium"
+                  className="block type-16 font-bold"
                   style={{ color: 'var(--adlaw-ink)' }}
                 >
-                  {lang === 'tl' ? 'Lungsod o bayan' : 'Select a City'}
+                  {lang === 'tl' ? 'Select a City' : 'Select a City'}
                 </label>
                 <input
                   id="klima-city-combobox"
@@ -303,7 +331,7 @@ export const KlimaView: React.FC = () => {
                 />
 
                 <div
-                  className="rounded-2xl border overflow-hidden divide-y"
+                  className="rounded-[8px] border overflow-hidden divide-y max-h-56 scroll-y no-scrollbar"
                   style={{
                     borderColor: 'var(--adlaw-border-strong)',
                     backgroundColor: 'var(--adlaw-tile)',
@@ -320,7 +348,7 @@ export const KlimaView: React.FC = () => {
                       style={{ borderColor: 'var(--adlaw-border)' }}
                     >
                       <span
-                        className="type-16 font-medium"
+                        className="type-16 font-bold"
                         style={{ color: 'var(--adlaw-ink)' }}
                       >
                         {pl.name}
@@ -343,10 +371,10 @@ export const KlimaView: React.FC = () => {
               </div>
             </div>
           )}
-        </section>
+        </RevealCard>
 
-        {/* Heat Index vs Temperatura / Dynamic Two-Card Comparison Card */}
-        <motion.section layout className="adlaw-card space-y-4 relative z-10">
+        {/* Heat Index vs Temperature + 2-Metric Comparison Card */}
+        <motion.section layout className="adlaw-card space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2 min-w-0">
               <FireIcon
@@ -373,34 +401,29 @@ export const KlimaView: React.FC = () => {
                 onClick={handleResetComparison}
                 disabled={!isComparingTwo}
                 aria-label="OK"
-                className="adlaw-focus relative z-20 pointer-events-auto inline-flex items-center justify-center gap-1.5 min-h-[44px] min-w-[76px] px-4 rounded-xl border type-16 font-bold shrink-0 transition-all"
+                className="adlaw-focus min-h-[44px] min-w-[72px] px-4 rounded-[8px] border type-16 font-bold shrink-0 cursor-pointer"
                 style={{
                   backgroundColor: isComparingTwo
-                    ? 'var(--adlaw-cta-btn)'
+                    ? 'var(--adlaw-cta)'
                     : 'var(--adlaw-tile)',
-                  borderColor: isComparingTwo
-                    ? 'var(--adlaw-ink)'
-                    : 'var(--adlaw-border-strong)',
+                  borderColor: 'var(--adlaw-border-strong)',
                   color: isComparingTwo
                     ? 'var(--adlaw-ink-on-cta)'
                     : 'var(--adlaw-ink-muted)',
-                  opacity: isComparingTwo ? 1 : 0.7,
-                  cursor: isComparingTwo ? 'pointer' : 'not-allowed',
                 }}
               >
-                <CheckIcon className="w-4 h-4 shrink-0" />
-                <span>OK</span>
+                Reset
               </button>
             ) : (
               <span
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border type-16 font-bold shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] border type-16 font-bold shrink-0"
                 style={{
                   backgroundColor:
                     tier === 'ok' ? 'var(--adlaw-tile)' : 'var(--adlaw-cta)',
                   borderColor:
                     tier === 'ok'
                       ? 'var(--adlaw-border-strong)'
-                      : 'var(--adlaw-ink)',
+                      : 'var(--adlaw-cta)',
                   color:
                     tier === 'ok'
                       ? 'var(--adlaw-ink)'
@@ -452,25 +475,23 @@ export const KlimaView: React.FC = () => {
 
               <div className="space-y-2">
                 <div
-                  className="h-3.5 w-full rounded-full overflow-hidden"
+                  className="h-3.5 w-full rounded-[4px] overflow-hidden"
                   style={{ backgroundColor: 'var(--adlaw-track)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-[4px] transition-all duration-300"
                     style={{
                       width: `${metricA.normalizedPct}%`,
-                      backgroundColor: preferences.darkMode
-                        ? 'var(--adlaw-cta)'
-                        : 'var(--adlaw-ink)',
+                      backgroundColor: 'var(--adlaw-cta)',
                     }}
                   />
                 </div>
                 <div
-                  className="h-3.5 w-full rounded-full overflow-hidden"
+                  className="h-3.5 w-full rounded-[4px] overflow-hidden"
                   style={{ backgroundColor: 'var(--adlaw-track)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-[4px] transition-all duration-300"
                     style={{
                       width: `${metricB.normalizedPct}%`,
                       backgroundColor: 'var(--adlaw-ink-muted)',
@@ -523,28 +544,25 @@ export const KlimaView: React.FC = () => {
                 </div>
               </div>
 
-              {/* Dual comparison bars strictly using locked tokens */}
               <div className="space-y-2">
                 <div
-                  className="h-3.5 w-full rounded-full overflow-hidden"
+                  className="h-3.5 w-full rounded-[4px] overflow-hidden"
                   style={{ backgroundColor: 'var(--adlaw-track)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-[4px] transition-all duration-300"
                     style={{
                       width: `${feelsPct}%`,
-                      backgroundColor: preferences.darkMode
-                        ? 'var(--adlaw-cta)'
-                        : 'var(--adlaw-ink)',
+                      backgroundColor: 'var(--adlaw-cta)',
                     }}
                   />
                 </div>
                 <div
-                  className="h-3.5 w-full rounded-full overflow-hidden"
+                  className="h-3.5 w-full rounded-[4px] overflow-hidden"
                   style={{ backgroundColor: 'var(--adlaw-track)' }}
                 >
                   <div
-                    className="h-full rounded-full transition-all duration-300"
+                    className="h-full rounded-[4px] transition-all duration-300"
                     style={{
                       width: `${airPct}%`,
                       backgroundColor: 'var(--adlaw-ink-muted)',
@@ -559,80 +577,188 @@ export const KlimaView: React.FC = () => {
               >
                 {selectedMetrics.length === 1
                   ? lang === 'tl'
-                    ? '1/2 napili — pumili pa ng 1 card sa ibaba para paghambingin.'
-                    : '1/2 selected — choose 1 more card below to compare.'
+                    ? '1/2 napili — pumili pa ng 1 metric sa ibaba para i-compare.'
+                    : '1/2 selected — tap 1 more metric below to compare.'
                   : lang === 'tl'
-                  ? `Dagdag na ${diffNum}° ang ramdam dahil sa ${klimaCity.humidity}% halumigmig.`
+                  ? `Dagdag na ${diffNum}° ang ramdam dahil sa ${klimaCity.humidity}% humidity.`
                   : `${klimaCity.humidity}% humidity adds ${diffNum}° to how hot it feels.`}
               </p>
             </>
           )}
         </motion.section>
 
-        {/* Selection Hint + Interactive Environmental Metrics Grid (Up to 2 cards) */}
-        <div className="space-y-2">
-          <p
-            className="type-16 font-medium px-1"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {lang === 'tl'
-              ? `Pumili ng hanggang 2 card para paghambingin (${selectedMetrics.length}/2)`
-              : `Select up to 2 cards to compare (${selectedMetrics.length}/2)`}
-          </p>
-
-          <div className="grid grid-cols-2 gap-4">
-            {metrics.map((metric) => {
-              const selIndex = selectedMetrics.indexOf(metric.key);
-              const isSelected = selIndex !== -1;
-              return (
-                <motion.button
-                  key={metric.key}
-                  layout
-                  type="button"
-                  onClick={() => toggleMetric(metric.key)}
-                  aria-pressed={isSelected}
-                  className="adlaw-card adlaw-focus text-left space-y-2 cursor-pointer relative z-10 transition-colors"
+        {/* Interactive Metric Comparison Tiles */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {metrics.map((m) => {
+            const selected = selectedMetrics.includes(m.key);
+            return (
+              <button
+                key={m.key}
+                type="button"
+                onClick={() => toggleMetric(m.key)}
+                className="adlaw-focus text-left rounded-[12px] p-4 border cursor-pointer"
+                style={{
+                  backgroundColor: selected
+                    ? 'var(--adlaw-cta)'
+                    : 'var(--adlaw-surface)',
+                  borderColor: selected
+                    ? 'var(--adlaw-cta)'
+                    : 'var(--adlaw-border)',
+                  color: selected
+                    ? 'var(--adlaw-ink-on-cta)'
+                    : 'var(--adlaw-ink)',
+                }}
+              >
+                <div
+                  className="type-16"
                   style={{
-                    borderWidth: isSelected ? '2px' : '1px',
-                    borderColor: isSelected
-                      ? 'var(--adlaw-ink)'
-                      : 'var(--adlaw-border)',
-                    backgroundColor: isSelected
-                      ? 'var(--adlaw-tile)'
-                      : 'var(--adlaw-surface)',
+                    color: selected
+                      ? 'var(--adlaw-ink-on-cta)'
+                      : 'var(--adlaw-ink-muted)',
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className="type-16"
-                      style={{ color: 'var(--adlaw-ink-muted)' }}
-                    >
-                      {lang === 'tl' ? metric.labelTl : metric.labelEn}
-                    </span>
-                    {isSelected && (
-                      <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border type-16 font-bold tabular-nums shrink-0"
-                        style={{
-                          backgroundColor: 'var(--adlaw-cta)',
-                          borderColor: 'var(--adlaw-ink)',
-                          color: 'var(--adlaw-ink-on-cta)',
-                        }}
-                      >
-                        <CheckIcon className="w-3.5 h-3.5 shrink-0" />
-                        <span>{selIndex + 1}</span>
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className="type-25 font-bold tabular-nums"
-                    style={{ color: 'var(--adlaw-ink)' }}
-                  >
-                    {metric.displayValue}
-                  </div>
-                </motion.button>
-              );
-            })}
-          </div>
+                  {lang === 'tl' ? m.labelTl : m.labelEn}
+                </div>
+                <div className="type-20 font-bold tabular-nums mt-1">
+                  {m.displayValue}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Alive Graphify Radial Gauges: UV Exposure + Comfort Humidity Arc */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <RevealCard index={1} className="adlaw-card space-y-3">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'UV Exposure Dial' : 'UV Exposure Dial'}
+            </h3>
+            <GaugeChart
+              value={klimaCity.uvIndex}
+              min={0}
+              max={11}
+              label={`UV · ${uvCategory}`}
+              thresholds={[
+                { value: 6, label: 'High' },
+                { value: 8, label: 'Very High' },
+              ]}
+            />
+          </RevealCard>
+
+          <RevealCard index={2} className="adlaw-card space-y-3">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'Humidity Comfort Arc' : 'Humidity Comfort Arc'}
+            </h3>
+            <GaugeChart
+              value={klimaCity.humidity}
+              min={0}
+              max={100}
+              unit="%"
+              label={lang === 'tl' ? 'Halumigmig' : 'Humidity'}
+              thresholds={[
+                { value: 60, label: 'Comfort' },
+                { value: 80, label: 'Humid' },
+              ]}
+            />
+          </RevealCard>
+        </div>
+
+        {/* Wind Compass + Pressure/Visibility/Precipitation SparkRings */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <RevealCard index={3} className="adlaw-card space-y-4">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'Hangin at Direksyon' : 'Wind Vector'}
+            </h3>
+            <WindCompass
+              speedText={formatWind(klimaCity.windKmh, units.wind)}
+              directionLabel="ENE · Easterlies"
+            />
+          </RevealCard>
+
+          <RevealCard index={4} className="adlaw-card space-y-4">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl' ? 'Atmospheric Readings' : 'Atmospheric Readings'}
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              <SparkRing
+                value={klimaCity.pressureHpa - 990}
+                max={35}
+                label={lang === 'tl' ? 'Presyon' : 'Pressure'}
+                displayValue={`${Math.round(klimaCity.pressureHpa)}`}
+              />
+              <SparkRing
+                value={klimaCity.visibilityKm}
+                max={12}
+                label="Visibility"
+                displayValue={`${klimaCity.visibilityKm}km`}
+              />
+              <SparkRing
+                value={klimaCity.rainProb}
+                max={100}
+                label={lang === 'tl' ? 'Ulan' : 'Rain'}
+                displayValue={`${klimaCity.rainProb}%`}
+              />
+            </div>
+          </RevealCard>
+        </div>
+
+        {/* Graphify Range Band LineChart + Environmental BarChart */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <RevealCard index={5} className="adlaw-card space-y-4">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl'
+                ? '24h Temperatura at Heat Range'
+                : '24h Temperature & Heat Range'}
+            </h3>
+            <LineChart
+              data={klimaCity.hourly.map((h) => ({
+                x: formatHourLabel(h.hour, lang, false),
+                y: convertTemp(h.tempC, units.temp),
+                bandLow: convertTemp(h.tempC - 1, units.temp),
+                bandHigh: convertTemp(h.feelsLikeC, units.temp),
+              }))}
+              unit={`°${units.temp}`}
+              thresholdY={convertTemp(33, units.temp)}
+              thresholdLabel={`Caution ${formatTemp(33, units.temp)}`}
+              height={145}
+            />
+          </RevealCard>
+
+          <RevealCard index={6} className="adlaw-card space-y-4">
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl'
+                ? 'Katangian ng kapaligiran'
+                : 'Environmental indices'}
+            </h3>
+            <BarChart
+              data={[
+                { label: 'UV', value: klimaCity.uvIndex },
+                { label: 'Ulan', value: klimaCity.rainProb, unit: '%' },
+                { label: 'Humid', value: klimaCity.humidity, unit: '%' },
+                { label: 'Vis', value: klimaCity.visibilityKm, unit: 'km' },
+                { label: 'Wind', value: Math.round(klimaCity.windKmh) },
+              ]}
+              height={136}
+            />
+          </RevealCard>
         </div>
       </div>
     </LayoutGroup>
