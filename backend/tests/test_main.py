@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from app import forecast as forecast_service
 from app.ai import payo as payo_service
-from app.main import app
+from app.main import _manila_tz, app
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 CITIES_FILE = BACKEND_DIR / "data" / "cities.json"
@@ -300,6 +300,139 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
     assert data["facts"]["language"] == "taglish"
     assert data["facts"]["leave_time"] == "07:00"
     assert data["facts"]["return_time"] == "18:00"
+    assert data["facts"]["rain_chance_at_leave_percent"] is None
+    assert data["facts"]["is_rainy_at_leave"] is None
+    assert data["facts"]["rain_chance_at_return_percent"] is None
+    assert data["facts"]["is_rainy_at_return"] is None
+
+
+def test_payo_returns_rain_chance_and_rainy_flags_for_travel_times(monkeypatch):
+    from datetime import datetime
+
+    today = datetime.now(_manila_tz()).strftime("%Y-%m-%d")
+    hourly = {
+        "time": [f"{today}T07:00", f"{today}T18:00"],
+        "precipitation_probability": [59, 60],
+        "apparent_temperature": [30, 30],
+    }
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr("app.main._get_hourly_forecast", lambda city: hourly)
+
+    response = client.get(
+        "/payo",
+        params={"city": "manila", "leave": "07:00", "return": "18:00"},
+    )
+
+    assert response.status_code == 200
+    facts = response.json()["facts"]
+    assert facts["rain_chance_at_leave_percent"] == 59
+    assert facts["is_rainy_at_leave"] is False
+    assert facts["rain_chance_at_return_percent"] == 60
+    assert facts["is_rainy_at_return"] is True
+
+
+def test_payo_accepts_iso_datetime_travel_times(monkeypatch):
+    from datetime import datetime
+
+    today = datetime.now(_manila_tz()).strftime("%Y-%m-%d")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(
+        "app.main._get_hourly_forecast",
+        lambda city: {
+            "time": [f"{today}T07:00"],
+            "precipitation_probability": [30],
+            "apparent_temperature": [30],
+        },
+    )
+
+    response = client.get(
+        "/payo",
+        params={"city": "manila", "leave": f"{today}T07:00:00+08:00"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["facts"]["leave_time"] == "07:00"
+    assert response.json()["facts"]["rain_chance_at_leave_percent"] == 30
+
+
+def test_payo_converts_non_manila_iso_offsets_to_asia_manila(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(
+        "app.main._get_hourly_forecast",
+        lambda city: {
+            "time": [
+                "2026-11-17T15:00",
+                "2026-11-16T23:00",
+                "2026-11-17T01:00",
+            ],
+            "precipitation_probability": [10, 85, 70],
+            "apparent_temperature": [32, 29, 28],
+        },
+    )
+
+    # 15:00Z is 23:00 in Asia/Manila (+08:00); 14:00+07:00 the next day is 15:00 in Manila.
+    response = client.get(
+        "/payo",
+        params={
+            "city": "manila",
+            "leave": "2026-11-16T15:00:00Z",
+            "return": "2026-11-17T14:00:00+07:00",
+        },
+    )
+
+    assert response.status_code == 200
+    facts = response.json()["facts"]
+    assert facts["date"] == "2026-11-16"
+    assert facts["leave_time"] == "23:00"
+    assert facts["rain_chance_at_leave_percent"] == 85
+    assert facts["is_rainy_at_leave"] is True
+    assert facts["return_time"] == "15:00"
+    assert facts["rain_chance_at_return_percent"] == 10
+    assert facts["is_rainy_at_return"] is False
+
+    # 17:00Z crosses midnight into the next calendar day (01:00) in Asia/Manila.
+    next_day = client.get(
+        "/payo",
+        params={"city": "manila", "leave": "2026-11-16T17:00:00Z"},
+    )
+    assert next_day.status_code == 200
+    next_facts = next_day.json()["facts"]
+    assert next_facts["date"] == "2026-11-17"
+    assert next_facts["leave_time"] == "01:00"
+    assert next_facts["rain_chance_at_leave_percent"] == 70
+    assert next_facts["is_rainy_at_leave"] is True
+
+
+@pytest.mark.parametrize(
+    ("leave_param", "return_param"),
+    [
+        ("", ""),
+        ("   ", "\t"),
+    ],
+)
+def test_payo_treats_blank_and_whitespace_travel_times_as_omitted(
+    monkeypatch, leave_param, return_param
+):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+
+    with patch("app.main._get_hourly_forecast", side_effect=RuntimeError("offline")):
+        response = client.get(
+            "/payo",
+            params={"city": "manila", "leave": leave_param, "return": return_param},
+        )
+
+    assert response.status_code == 200
+    facts = response.json()["facts"]
+    assert facts["leave_time"] is None
+    assert facts["return_time"] is None
+    assert facts["rain_chance_at_leave_percent"] is None
+    assert facts["rain_chance_at_return_percent"] is None
+
+
+@pytest.mark.parametrize("invalid_time", ["25:00", "7:00", "2026-02-30", "not-a-time"])
+def test_payo_rejects_invalid_travel_times(invalid_time):
+    response = client.get("/payo", params={"city": "manila", "leave": invalid_time})
+    assert response.status_code == 422
 
 
 def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
@@ -360,6 +493,12 @@ def test_payo_english_no_key_returns_backup(monkeypatch):
     data = response.json()
     assert data["source"] == "backup"
     assert data["facts"]["language"] == "english"
+    assert data["facts"]["leave_time"] is None
+    assert data["facts"]["rain_chance_at_leave_percent"] is None
+    assert data["facts"]["is_rainy_at_leave"] is None
+    assert data["facts"]["return_time"] is None
+    assert data["facts"]["rain_chance_at_return_percent"] is None
+    assert data["facts"]["is_rainy_at_return"] is None
 
 
 def test_payo_unknown_city_returns_404():

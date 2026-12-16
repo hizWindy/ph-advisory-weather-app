@@ -2,7 +2,7 @@
 
 *Draft · Ticket #28 · Location in repo: `backend/ai/samples.md`*
 
-These 10 cases use **illustrative test data, not real forecasts**. They retain the input and output structure from the existing advice contract and use the latest writing examples supplied by the reviewer as the tone reference. No contract fields have been added, renamed, or removed.
+These 10 cases use **illustrative test data, not real forecasts**. They follow the input and output structure from the advice contract and use the latest writing examples supplied by the reviewer as the tone reference.
 
 ## How to read the cases
 
@@ -49,8 +49,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": null,
   "rain_chance_at_leave_percent": null,
+  "is_rainy_at_leave": null,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "Mag-ingat"
 }
 ```
@@ -116,8 +118,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": "17:00",
   "rain_chance_at_leave_percent": 70,
+  "is_rainy_at_leave": true,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "OK"
 }
 ```
@@ -187,8 +191,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": null,
   "rain_chance_at_leave_percent": null,
+  "is_rainy_at_leave": null,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "OK"
 }
 ```
@@ -229,8 +235,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   "rain_chance_by_hour": [],
   "leave_time": null,
   "rain_chance_at_leave_percent": null,
+  "is_rainy_at_leave": null,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "Delikado"
 }
 ```
@@ -316,8 +324,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": "07:00",
   "rain_chance_at_leave_percent": 15,
+  "is_rainy_at_leave": false,
   "return_time": "17:00",
   "rain_chance_at_return_percent": 75,
+  "is_rainy_at_return": true,
   "heat_level": "OK"
 }
 ```
@@ -387,8 +397,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": "07:00",
   "rain_chance_at_leave_percent": 80,
+  "is_rainy_at_leave": true,
   "return_time": "17:00",
   "rain_chance_at_return_percent": 20,
+  "is_rainy_at_return": false,
   "heat_level": "OK"
 }
 ```
@@ -450,8 +462,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": "10:00",
   "rain_chance_at_leave_percent": 10,
+  "is_rainy_at_leave": false,
   "return_time": "15:00",
   "rain_chance_at_return_percent": 15,
+  "is_rainy_at_return": false,
   "heat_level": "Mag-ingat"
 }
 ```
@@ -517,8 +531,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": "08:00",
   "rain_chance_at_leave_percent": 25,
+  "is_rainy_at_leave": false,
   "return_time": "18:00",
   "rain_chance_at_return_percent": 95,
+  "is_rainy_at_return": true,
   "heat_level": "OK"
 }
 ```
@@ -584,8 +600,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": null,
   "rain_chance_at_leave_percent": null,
+  "is_rainy_at_leave": null,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "OK"
 }
 ```
@@ -651,8 +669,10 @@ These 10 cases use **illustrative test data, not real forecasts**. They retain t
   ],
   "leave_time": null,
   "rain_chance_at_leave_percent": null,
+  "is_rainy_at_leave": null,
   "return_time": null,
   "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
   "heat_level": "OK"
 }
 ```

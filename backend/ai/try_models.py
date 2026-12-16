@@ -56,8 +56,10 @@ EXPECTED_FACT_FIELDS = {
     "rain_chance_by_hour",
     "leave_time",
     "rain_chance_at_leave_percent",
+    "is_rainy_at_leave",
     "return_time",
     "rain_chance_at_return_percent",
+    "is_rainy_at_return",
     "heat_level",
 }
 
