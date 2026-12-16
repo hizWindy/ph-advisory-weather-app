@@ -442,7 +442,7 @@ def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
         )
     )
     fake_model = FakeModel(
-        "Magdala ng payong kung lalabas ka. Mag-ingat sa init ngayon."
+        "Magdala ng payong kung lalabas ka. Magbaon ng tubig at lumilim kapag mainit."
     )
     captured_facts = []
 

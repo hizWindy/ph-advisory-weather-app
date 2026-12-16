@@ -1,8 +1,8 @@
 # PH Weather Advisor – Sample Forecasts and Payo
 
-*Draft · Tickets #28, #83 · Location in repo: `backend/ai/samples.md`*
+*Draft · Tickets #28, #83, #84 · Location in repo: `backend/ai/samples.md`*
 
-These 14 cases use **illustrative test data, not real forecasts**. They follow the input and output structure from the advice contract and use the latest writing examples supplied by the reviewer as the tone reference.
+These 15 cases use **illustrative test data, not real forecasts**. They follow the input and output structure from the advice contract and use the latest writing examples supplied by the reviewer as the tone reference.
 
 ## How to read the cases
 
@@ -944,6 +944,57 @@ The current contract does not supply every observation needed for these expressi
 ```json
 {
   "payo": "Rain is likely when you leave at 7 AM, so bring an umbrella. Rain data for your 6 PM trip home is unavailable, so check again before travelling.",
+  "message_source": "ai"
+}
+```
+
+---
+
+## Case 15 – Delikado heat with contrasting travel rain chances
+
+**Scenario:** Dangerous heat, rainy departure, lower return rain chance; exact travel minutes matter. Expected wording is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T07:30:00+08:00",
+      "chance_percent": 80
+    },
+    {
+      "time": "2026-12-14T18:15:00+08:00",
+      "chance_percent": 20
+    }
+  ],
+  "leave_time": "07:30",
+  "rain_chance_at_leave_percent": 80,
+  "is_rainy_at_leave": true,
+  "return_time": "18:15",
+  "rain_chance_at_return_percent": 20,
+  "is_rainy_at_return": false,
+  "heat_level": "Delikado"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "Mataas ang chance ng ulan sa alis mo ng 7:30 AM, pero mas mababa sa uwian mo ng 6:15 PM, kaya magdala ng payong. Delikado ang init kaya iwasan ang hindi kailangang paglabas, at magbaon ng tubig kung kailangan bumiyahe.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+```json
+{
+  "payo": "Rain is likely at your 7:30 AM departure but less likely on your 6:15 PM trip home, so bring an umbrella. Because of the dangerous heat, avoid unnecessary outdoor activity and bring water if you must travel.",
   "message_source": "ai"
 }
 ```
