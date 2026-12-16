@@ -1,3 +1,5 @@
+// @ts-ignore
+import ForecastList from '../components/ForecastList';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
@@ -768,6 +770,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {payoCard}
           {commuteCard}
           {hourlyStripCard}
+          <ForecastList />
           <SevenDayOutlookCard />
           {klimaPreviewCard}
         </div>
