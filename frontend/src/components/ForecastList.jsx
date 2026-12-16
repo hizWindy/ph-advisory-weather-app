@@ -39,6 +39,18 @@ const SHORT_MONTHS_TL = [
   'Dis',
 ];
 
+function toCitySlug(rawCity) {
+  if (!rawCity) return '';
+  return String(rawCity)
+    .trim()
+    .toLowerCase()
+    .replace(/^metro\s+/, '')
+    .replace(/-+metro-+manila$/, '')
+    .replace(/\s+metro\s+manila$/, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function parseDateParts(rawDate, idx, fallbackNow) {
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(rawDate || '').trim());
   if (isoMatch) {
@@ -142,6 +154,31 @@ function toWeatherCondition(raw, fallbackIsRainy) {
   return fallbackIsRainy ? 'rainy' : 'partly-cloudy';
 }
 
+function parseRainPercent(item) {
+  const candidates = [
+    item?.max_rain_chance,
+    item?.maxRainChance,
+    item?.rain_chance,
+    item?.rainChance,
+    item?.rain_prob,
+    item?.rainProb,
+    item?.rain_probability,
+    item?.precipitation_probability,
+    item?.pop,
+  ];
+
+  for (const raw of candidates) {
+    if (raw === null || raw === undefined || typeof raw === 'boolean') continue;
+    const num = Number(typeof raw === 'string' ? raw.replace('%', '').trim() : raw);
+    if (Number.isFinite(num)) {
+      const scaled = num > 0 && num <= 1 ? num * 100 : num;
+      return Math.round(Math.max(0, Math.min(100, scaled)));
+    }
+  }
+
+  return 0;
+}
+
 function normalizeForecastDays(payload) {
   const rawList = Array.isArray(payload)
     ? payload
@@ -151,6 +188,8 @@ function normalizeForecastDays(payload) {
     ? payload.forecast
     : Array.isArray(payload?.daily)
     ? payload.daily
+    : Array.isArray(payload?.data?.days)
+    ? payload.data.days
     : [];
 
   return rawList.slice(0, 7).map((item, idx) => {
@@ -159,19 +198,7 @@ function normalizeForecastDays(payload) {
       : Number(item.rainy_hours ?? item.rainyHours ?? 0);
 
     const hasRainyHours = Boolean(item.has_rainy_hours ?? rainyHoursCount > 0);
-    const rainChance = Math.round(
-      Number(
-        item.rain_chance ??
-          item.rainChance ??
-          item.rain_prob ??
-          item.rainProb ??
-          item.rain_probability ??
-          item.precipitation_probability ??
-          item.pop ??
-          0
-      )
-    );
-    const safeRainChance = Number.isFinite(rainChance) ? rainChance : 0;
+    const safeRainChance = parseRainPercent(item);
     const rawDateStr = String(item.date ?? item.date_label ?? item.dateLabel ?? '');
 
     return {
@@ -216,10 +243,12 @@ export default function ForecastList({ city: cityProp, defaultExpanded = false }
   const lang = preferences?.language ?? 'tl';
   const tempUnit = preferences?.units?.temp ?? 'C';
 
-  const cityId =
+  const rawCity =
     typeof cityProp === 'string'
       ? cityProp
-      : cityProp?.id ?? activeCity?.id ?? '';
+      : cityProp?.id || activeCity?.id || cityProp?.name || activeCity?.name || '';
+
+  const cityId = toCitySlug(rawCity);
 
   const cityName =
     typeof cityProp === 'object' && cityProp?.name
