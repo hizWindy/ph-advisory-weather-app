@@ -30,7 +30,7 @@ def _clock_label(value: str | None) -> str | None:
 
     hour = parsed.hour % 12 or 12
     suffix = "AM" if parsed.hour < 12 else "PM"
-    return f"{hour} {suffix}"
+    return f"{hour}:{parsed.minute:02d} {suffix}" if parsed.minute else f"{hour} {suffix}"
 
 
 def _valid_chance(value: Any) -> bool:
@@ -113,6 +113,17 @@ def _trip_rain_sentence(points: list[tuple[str, float, str]], lang: str) -> str:
         return_label = _clock_label(ret[0]) or ret[0]
         leave_high = leave[1] >= RAINY_THRESHOLD
         return_high = ret[1] >= RAINY_THRESHOLD
+
+        # A near-threshold probability is not necessarily low; use the actual
+        # supplied value rather than reassuring the user incorrectly.
+        if any(40 <= chance < RAINY_THRESHOLD for chance in (leave[1], ret[1])):
+            if lang == "taglish":
+                action = "magdala ka ng payong" if leave_high or return_high else "i-check ulit ang forecast bago bumiyahe"
+                return (f"{leave[1]:g}% ang chance ng ulan sa alis mo ng {leave_label} at "
+                        f"{ret[1]:g}% sa uwian mo ng {return_label}, kaya {action}.")
+            action = "bring an umbrella" if leave_high or return_high else "check the forecast before travelling"
+            return (f"The rain chance is {leave[1]:g}% for your {leave_label} departure and "
+                    f"{ret[1]:g}% for your {return_label} trip home, so {action}.")
 
         if lang == "taglish":
             if leave_high and not return_high:
@@ -240,6 +251,25 @@ def _hourly_rain_sentence(points: list[tuple[str, float]], lang: str) -> str:
 
 def _rain_sentence(facts: Mapping[str, Any], lang: str) -> str:
     trip_points = _trip_points(facts)
+    # Keep both requested legs visible even when one forecast is unavailable.
+    missing = [(context, _clock_label(facts.get(time_key)))
+               for context, time_key, chance_key in (
+                   ("leave", "leave_time", "rain_chance_at_leave_percent"),
+                   ("return", "return_time", "rain_chance_at_return_percent"),
+               ) if facts.get(time_key) and not _valid_chance(facts.get(chance_key))]
+    if missing:
+        labels = [f"{'alis' if leg == 'leave' else 'uwian'} mo ng {label}" if lang == "taglish"
+                  else f"your {label} {'departure' if leg == 'leave' else 'trip home'}"
+                  for leg, label in missing]
+        joined = (" at " if lang == "taglish" else " and ").join(labels)
+        if trip_points:
+            known = _trip_rain_sentence(trip_points, lang).rstrip(".")
+            if lang == "taglish":
+                return f"{known}; wala pang rain forecast para sa {joined}, kaya i-check ulit bago bumiyahe."
+            return f"{known}; rain data for {joined} is unavailable, so check again before travelling."
+        if lang == "taglish":
+            return f"Wala pang rain forecast para sa {joined}, kaya i-check ulit bago bumiyahe."
+        return f"Rain data for {joined} is unavailable, so check again before travelling."
     if trip_points:
         return _trip_rain_sentence(trip_points, lang)
     return _hourly_rain_sentence(_hourly_points(facts), lang)

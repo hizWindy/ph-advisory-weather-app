@@ -25,8 +25,8 @@ class TryModelsTests(unittest.TestCase):
         self.assertIn("Based sa heat level", self.prompt)
         self.assertIn("Expected Taglish payo", self.prompt)
 
-    def test_all_ten_cases_parse_and_match_contract_shape(self):
-        self.assertEqual(len(self.samples), 10)
+    def test_all_fourteen_cases_parse_and_match_contract_shape(self):
+        self.assertEqual(len(self.samples), 14)
         for sample in self.samples.values():
             self.assertEqual(sample.facts["language"], "taglish")
             validate_facts(sample.facts)
