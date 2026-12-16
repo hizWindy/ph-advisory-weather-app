@@ -342,7 +342,11 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
     assert data["facts"]["city"] == "Manila"
     assert data["facts"]["language"] == "taglish"
     assert data["facts"]["leave_time"] == "07:00"
+    assert data["facts"]["rain_chance_at_leave_percent"] is None
+    assert data["facts"]["is_rainy_at_leave"] is None
     assert data["facts"]["return_time"] == "18:00"
+    assert data["facts"]["rain_chance_at_return_percent"] is None
+    assert data["facts"]["is_rainy_at_return"] is None
 
 
 def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
@@ -386,9 +390,15 @@ def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
     assert data["facts"]["rain_chance_at_leave_percent"] == sample["hourly"][
         "precipitation_probability"
     ][7]
+    assert data["facts"]["is_rainy_at_leave"] is (
+        sample["hourly"]["precipitation_probability"][7] >= 60
+    )
     assert data["facts"]["rain_chance_at_return_percent"] == sample["hourly"][
         "precipitation_probability"
     ][18]
+    assert data["facts"]["is_rainy_at_return"] is (
+        sample["hourly"]["precipitation_probability"][18] >= 60
+    )
     assert captured_facts == [data["facts"]]
     assert len(fake_model.calls) == 1
 
@@ -403,6 +413,46 @@ def test_payo_english_no_key_returns_backup(monkeypatch):
     data = response.json()
     assert data["source"] == "backup"
     assert data["facts"]["language"] == "english"
+    assert data["facts"]["leave_time"] is None
+    assert data["facts"]["rain_chance_at_leave_percent"] is None
+    assert data["facts"]["is_rainy_at_leave"] is None
+    assert data["facts"]["return_time"] is None
+    assert data["facts"]["rain_chance_at_return_percent"] is None
+    assert data["facts"]["is_rainy_at_return"] is None
+
+
+def test_payo_returns_rain_chance_and_rainy_flags_for_travel_times(monkeypatch):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    today = datetime.now(ZoneInfo("Asia/Manila")).strftime("%Y-%m-%d")
+    hourly = {
+        "time": [f"{today}T07:00", f"{today}T18:00"],
+        "precipitation_probability": [59, 60],
+        "apparent_temperature": [30, 30],
+    }
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    monkeypatch.setattr("app.main._get_hourly_forecast", lambda city: hourly)
+
+    response = client.get(
+        "/payo",
+        params={"city": "manila", "leave": "07:00", "return": "18:00"},
+    )
+
+    assert response.status_code == 200
+    facts = response.json()["facts"]
+    assert facts["rain_chance_at_leave_percent"] == 59
+    assert facts["is_rainy_at_leave"] is False
+    assert facts["rain_chance_at_return_percent"] == 60
+    assert facts["is_rainy_at_return"] is True
+
+    leave_only = client.get("/payo", params={"city": "manila", "leave": "18:00"})
+    assert leave_only.status_code == 200
+    leave_only_facts = leave_only.json()["facts"]
+    assert leave_only_facts["rain_chance_at_leave_percent"] == 60
+    assert leave_only_facts["is_rainy_at_leave"] is True
+    assert leave_only_facts["rain_chance_at_return_percent"] is None
+    assert leave_only_facts["is_rainy_at_return"] is None
 
 
 def test_payo_unknown_city_returns_404():
@@ -480,8 +530,10 @@ def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_pa
         "rain_chance_by_hour": [],
         "leave_time": None,
         "rain_chance_at_leave_percent": None,
+        "is_rainy_at_leave": None,
         "return_time": None,
         "rain_chance_at_return_percent": None,
+        "is_rainy_at_return": None,
         "heat_level": "OK",
     }
 

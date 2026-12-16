@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from app.ai.payo import make_payo
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
+from app.rules import is_rainy
 
 # Load environment variables from .env if present
 load_dotenv()
@@ -450,8 +451,10 @@ def get_payo(
         "rain_chance_by_hour": rain_items,
         "leave_time": leave_time,
         "rain_chance_at_leave_percent": leave_rain,
+        "is_rainy_at_leave": is_rainy(leave_rain) if leave_rain is not None else None,
         "return_time": return_time,
         "rain_chance_at_return_percent": return_rain,
+        "is_rainy_at_return": is_rainy(return_rain) if return_rain is not None else None,
         "heat_level": heat_level,
     }
 

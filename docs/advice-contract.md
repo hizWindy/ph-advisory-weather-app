@@ -10,9 +10,13 @@
 | `rain_chance_by_hour` | array of `HourlyRainChance` | `[{"time": "2026-11-12T07:00:00+08:00", "chance_percent": 10}]` |
 | `leave_time` | string (`HH:mm`) or `null` | `"07:00"` |
 | `rain_chance_at_leave_percent` | number (0–100) or `null` | `10` |
+| `is_rainy_at_leave` | boolean or `null` | `false` |
 | `return_time` | string (`HH:mm`) or `null` | `"18:00"` |
 | `rain_chance_at_return_percent` | number (0–100) or `null` | `80` |
+| `is_rainy_at_return` | boolean or `null` | `true` |
 | `heat_level` | enum: `"OK"`, `"Mag-ingat"`, or `"Delikado"` | `"OK"` |
+
+The rainy flag is `true` when the associated rain chance is at least 60%, `false` when it is below 60%, and `null` when the rain chance is unavailable.
 
 ### `HourlyRainChance`
 
@@ -61,8 +65,10 @@
   ],
   "leave_time": "07:00",
   "rain_chance_at_leave_percent": 10,
+  "is_rainy_at_leave": false,
   "return_time": "18:00",
   "rain_chance_at_return_percent": 80,
+  "is_rainy_at_return": true,
   "heat_level": "OK"
 }
 ```
@@ -101,8 +107,10 @@
   ],
   "leave_time": "08:00",
   "rain_chance_at_leave_percent": 10,
+  "is_rainy_at_leave": false,
   "return_time": "17:00",
   "rain_chance_at_return_percent": 70,
+  "is_rainy_at_return": true,
   "heat_level": "Mag-ingat"
 }
 ```
