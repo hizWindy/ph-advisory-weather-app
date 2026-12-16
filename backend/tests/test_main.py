@@ -254,6 +254,7 @@ def test_swagger_openapi_includes_forecast_shape():
     forecast_get = schema["paths"]["/forecast"]["get"]
     assert "200" in forecast_get["responses"]
     assert "404" in forecast_get["responses"]
+    assert "503" in forecast_get["responses"]
 
     forecast_props = schema["components"]["schemas"]["ForecastResponse"]["properties"]
     assert set(forecast_props.keys()) == {"city", "stale", "days"}
@@ -274,16 +275,58 @@ def test_forecast_endpoint_blank_city_returns_422():
     assert response.status_code == 422
 
 
-def test_forecast_endpoint_upstream_failure_returns_502(monkeypatch):
+def test_forecast_endpoint_uses_saved_data_when_upstream_fails(monkeypatch):
     monkeypatch.delattr(forecast_service.fetch_forecast_script, "get_forecast", raising=False)
 
     def fail_fetch(city):
         raise httpx.ConnectError("upstream down")
 
     monkeypatch.setattr(forecast_service.fetch_forecast_script, "fetch_forecast", fail_fetch)
+    sample_hourly = {
+        "time": ["2026-12-02T12:00"],
+        "temperature_2m": [31.0],
+        "apparent_temperature": [34.0],
+        "precipitation_probability": [65],
+    }
+    monkeypatch.setattr(
+        forecast_service.saved_forecasts,
+        "get_saved_forecast",
+        lambda city_id: {"hourly": sample_hourly, "fetched_at": "2026-12-02T00:00:00+00:00"},
+    )
 
     response = client.get("/forecast?city=manila")
-    assert response.status_code == 502
+    assert response.status_code == 200
+    assert response.json()["stale"] is True
+
+
+def test_forecast_endpoint_returns_503_when_upstream_and_saved_data_unavailable(monkeypatch):
+    monkeypatch.delattr(forecast_service.fetch_forecast_script, "get_forecast", raising=False)
+    monkeypatch.setattr(
+        forecast_service.fetch_forecast_script,
+        "fetch_forecast",
+        lambda city: (_ for _ in ()).throw(httpx.ConnectError("upstream down")),
+    )
+    monkeypatch.setattr(
+        forecast_service.saved_forecasts,
+        "get_saved_forecast",
+        lambda city_id: None,
+    )
+
+    response = client.get("/forecast?city=manila")
+    assert response.status_code == 503
+
+
+def test_payo_unknown_city_returns_404_and_invalid_inputs_return_422(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    with patch("app.main._get_hourly_forecast", return_value={}):
+        assert client.get("/payo", params={"city": "unknown-city"}).status_code == 404
+        assert client.get("/payo", params={"city": "manila", "leave": "25:61"}).status_code == 422
+        assert client.get("/payo", params={"city": "manila", "lang": "klingon"}).status_code == 422
+
+
+def test_payo_blank_city_returns_422(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert client.get("/payo", params={"city": "  "}).status_code == 422
 
 
 def test_payo_taglish_no_key_returns_backup(monkeypatch):
@@ -305,9 +348,9 @@ def test_payo_taglish_no_key_returns_backup(monkeypatch):
     assert data["facts"]["city"] == "Manila"
     assert data["facts"]["language"] == "taglish"
     assert data["facts"]["leave_time"] == "07:00"
-    assert data["facts"]["return_time"] == "18:00"
     assert data["facts"]["rain_chance_at_leave_percent"] is None
     assert data["facts"]["is_rainy_at_leave"] is None
+    assert data["facts"]["return_time"] == "18:00"
     assert data["facts"]["rain_chance_at_return_percent"] is None
     assert data["facts"]["is_rainy_at_return"] is None
 
@@ -482,9 +525,15 @@ def test_payo_endpoint_uses_sample_data_and_fake_model(monkeypatch):
     assert data["facts"]["rain_chance_at_leave_percent"] == sample["hourly"][
         "precipitation_probability"
     ][7]
+    assert data["facts"]["is_rainy_at_leave"] is (
+        sample["hourly"]["precipitation_probability"][7] >= 60
+    )
     assert data["facts"]["rain_chance_at_return_percent"] == sample["hourly"][
         "precipitation_probability"
     ][18]
+    assert data["facts"]["is_rainy_at_return"] is (
+        sample["hourly"]["precipitation_probability"][18] >= 60
+    )
     assert captured_facts == [data["facts"]]
     assert len(fake_model.calls) == 1
 
@@ -558,3 +607,55 @@ def test_payo_cache_separates_return_dates_even_when_facts_match(monkeypatch):
     assert first.status_code == repeat.status_code == later.status_code == 200
     assert first.json() == repeat.json() == later.json()
     assert len(calls) == 2
+
+
+def test_payo_ai_failure_uses_backup_with_ten_second_timeout(monkeypatch, tmp_path, caplog):
+    import logging
+    import sys
+    import types
+
+    from ai import advice
+    from app.ai import payo as payo_module
+
+    captured = {}
+
+    class FakeChatOpenRouter:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def invoke(self, messages):
+            raise RuntimeError("provider failed with sk-or-v1-this-must-not-leak")
+
+    openrouter_module = types.ModuleType("langchain_openrouter")
+    openrouter_module.ChatOpenRouter = FakeChatOpenRouter
+
+    monkeypatch.setitem(sys.modules, "langchain_openrouter", openrouter_module)
+    monkeypatch.setattr(payo_module, "load_dotenv", lambda **kwargs: None)
+    prompt_file = tmp_path / "prompt.md"
+    prompt_file.write_text("## System prompt\n```text\ntest prompt\n```\n", encoding="utf-8")
+    monkeypatch.setattr(payo_module, "PROMPT_FILE", prompt_file)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("PAYO_PRIMARY_MODEL", "test-model")
+    monkeypatch.setenv("PAYO_SECONDARY_MODEL", "")
+
+    facts = {
+        "city": "Manila",
+        "date": "2026-12-02",
+        "language": "taglish",
+        "rain_chance_by_hour": [],
+        "leave_time": None,
+        "rain_chance_at_leave_percent": None,
+        "is_rainy_at_leave": None,
+        "return_time": None,
+        "rain_chance_at_return_percent": None,
+        "is_rainy_at_return": None,
+        "heat_level": "OK",
+    }
+
+    with caplog.at_level(logging.WARNING):
+        result = advice.make_payo(facts)
+
+    assert result["message_source"] == "backup"
+    assert result["payo"]
+    assert captured["timeout"] == 10_000
+    assert "sk-or-v1-this-must-not-leak" not in caplog.text

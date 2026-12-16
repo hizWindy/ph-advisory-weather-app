@@ -116,14 +116,50 @@ def test_validate_facts_rejects_unsupported_extra_field():
         validate_facts(facts)
 
 
-def test_validate_facts_requires_rainy_flags_to_match_probabilities():
+def test_validate_facts_requires_rainy_flags():
+    facts = load_first_three_sample_facts()[0]
+    del facts["is_rainy_at_leave"]
+    with pytest.raises(ValueError, match="is_rainy_at_leave"):
+        validate_facts(facts)
+
+
+def test_validate_facts_requires_rainy_flags_to_be_bool_or_null():
     facts = load_first_three_sample_facts()[0]
     facts["leave_time"] = "07:00"
-    facts["rain_chance_at_leave_percent"] = 60
-    facts["is_rainy_at_leave"] = False
+    facts["rain_chance_at_leave_percent"] = 20
+    facts["is_rainy_at_leave"] = 0
+    with pytest.raises(ValueError, match="is_rainy_at_leave must be a boolean or null"):
+        validate_facts(facts)
+
+
+@pytest.mark.parametrize(
+    ("chance", "flag"),
+    [
+        (60, False),
+        (59, True),
+        (None, False),
+        (60, None),
+    ],
+)
+def test_validate_facts_requires_rainy_flags_to_match_probabilities(chance, flag):
+    facts = load_first_three_sample_facts()[0]
+    facts["leave_time"] = "07:00" if chance is not None else None
+    facts["rain_chance_at_leave_percent"] = chance
+    facts["is_rainy_at_leave"] = flag
 
     with pytest.raises(ValueError, match="is_rainy_at_leave must match"):
         validate_facts(facts)
+
+
+def test_validate_facts_accepts_rainy_threshold_boundary():
+    facts = load_first_three_sample_facts()[0]
+    facts["leave_time"] = "07:00"
+    facts["rain_chance_at_leave_percent"] = 59
+    facts["is_rainy_at_leave"] = False
+    facts["return_time"] = "18:00"
+    facts["rain_chance_at_return_percent"] = 60
+    facts["is_rainy_at_return"] = True
+    validate_facts(facts)
 
 
 def test_production_model_defaults():

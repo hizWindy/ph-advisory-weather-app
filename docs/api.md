@@ -96,7 +96,7 @@ Returns a 7-day forecast summary for the requested city (`id` or `name` from `ci
 - `max_rain_chance`: Peak hourly `precipitation_probability` (`%`) for the day.
 - `rainy_hours`: Hourly entries for that date where `precipitation_probability >= 60%`.
 - `heat_level`: Daytime (08:00–17:00) peak feels-like temperature classification (`OK`, `Mag-ingat`, or `Delikado`), or `null` if unavailable.
-- `stale`: `true` if the cached forecast is stale, `false` otherwise.
+- `stale`: `true` if cached forecast data is being served because Open-Meteo is unavailable, or if the cached data is old; `false` otherwise.
 
 The example below is trimmed to 2 days; the real response returns up to 7 daily entries.
 
@@ -137,6 +137,8 @@ An unknown city returns HTTP 404:
   "detail": "City with id or name 'xyz' was not found."
 }
 ```
+
+If Open-Meteo is unavailable, the endpoint returns the latest saved forecast with `stale: true`. If there is no saved forecast, it returns HTTP 503. Invalid or blank city input returns HTTP 422.
 
 ## GET /payo
 

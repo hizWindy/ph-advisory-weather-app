@@ -1,4 +1,5 @@
 import json
+import logging
 import math
 import os
 import re
@@ -30,6 +31,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
+logger = logging.getLogger(__name__)
 payo_cache = PayoCache()
 
 # FastAPI application initialization
@@ -191,9 +193,10 @@ def get_cities():
 
         return {"cities": cities_data}
     except Exception as exc:
+        logger.error("Failed to read city catalog (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Error reading cities data: {str(exc)}",
+            detail="Error reading cities data.",
         )
 
 
@@ -226,9 +229,10 @@ def get_city_by_id(city_id: str):
     except HTTPException:
         raise
     except Exception as exc:
+        logger.error("Failed to read city details (%s).", type(exc).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Error reading city data: {str(exc)}",
+            detail="Error reading city data.",
         )
 
 
@@ -237,7 +241,7 @@ def get_city_by_id(city_id: str):
     response_model=ForecastResponse,
     responses={
         404: {"model": ErrorResponse, "description": "City not found"},
-        502: {"model": ErrorResponse, "description": "Forecast service unavailable"},
+        503: {"model": ErrorResponse, "description": "Forecast service unavailable"},
     },
     tags=["Forecast"],
 )
@@ -257,21 +261,25 @@ def get_forecast(
         return forecast_service.build_seven_day_forecast(city)
     except CityNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
-    except (
-        httpx.HTTPError,
-        ForecastUnavailableError,
-        ValueError,
-        OSError,
-    ) as exc:
+    except (httpx.HTTPError, ForecastUnavailableError, ValueError, OSError) as exc:
+        logger.error(
+            "Forecast unavailable for city %s (%s).",
+            city,
+            type(exc).__name__,
+        )
         raise HTTPException(
-            status_code=502,
-            detail=f"Unable to retrieve forecast for '{city}': {str(exc)}",
+            status_code=503,
+            detail="Forecast service is unavailable and no saved forecast is available.",
         )
 
 
 def _normalize_language(lang: Optional[str]) -> str:
     value = (lang or "fil").strip().lower()
-    return "english" if value in {"en", "eng", "english"} else "taglish"
+    if value in {"fil", "tl", "taglish"}:
+        return "taglish"
+    if value in {"en", "eng", "english"}:
+        return "english"
+    raise HTTPException(status_code=422, detail="Unsupported language.")
 
 
 _TRAVEL_TIME_ERROR_DETAIL = (
@@ -401,19 +409,7 @@ def _resolve_city(city_id: str) -> dict[str, Any]:
 
 
 def _get_hourly_forecast(city: dict[str, Any]) -> dict[str, Any]:
-    response = httpx.get(
-        "https://api.open-meteo.com/v1/forecast",
-        params={
-            "latitude": city["latitude"],
-            "longitude": city["longitude"],
-            "hourly": "temperature_2m,apparent_temperature,precipitation_probability",
-            "forecast_days": 7,
-            "timezone": city.get("timezone", "Asia/Manila"),
-        },
-        timeout=20.0,
-    )
-    response.raise_for_status()
-    data = response.json()
+    data = forecast_service.get_forecast(city)
     hourly = data.get("hourly") if isinstance(data, dict) else None
     if not isinstance(hourly, dict):
         raise ValueError("Forecast response did not contain hourly data.")
@@ -422,7 +418,7 @@ def _get_hourly_forecast(city: dict[str, Any]) -> dict[str, Any]:
 
 @app.get("/payo", tags=["Advisory"])
 def get_payo(
-    city: str,
+    city: str = Query(..., min_length=1),
     lang: Optional[str] = "fil",
     leave: Optional[str] = None,
     return_: Optional[str] = Query(None, alias="return"),
@@ -432,6 +428,11 @@ def get_payo(
 
     `leave` and `return` accept HH:mm or full ISO datetimes.
     """
+    if not city.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Query parameter 'city' must not be blank.",
+        )
     manila_tz = _manila_tz()
     city_info = _resolve_city(city)
     language = _normalize_language(lang)
@@ -448,7 +449,12 @@ def get_payo(
         hourly = _get_hourly_forecast(city_info)
         if not isinstance(hourly, dict):
             hourly = {}
-    except Exception:
+    except Exception as exc:
+        logger.warning(
+            "Weather data unavailable while creating payo for city %s (%s); using backup facts.",
+            city_info["id"],
+            type(exc).__name__,
+        )
         hourly = {}
 
     rain_items = []
