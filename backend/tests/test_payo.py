@@ -116,8 +116,22 @@ def test_validate_facts_rejects_unsupported_extra_field():
         validate_facts(facts)
 
 
-def test_model_name_is_a_single_changeable_constant():
-    assert MODEL_NAME == "baidu/ernie-5.5-flash-preview:free"
+def test_validate_facts_requires_rainy_flags_to_match_probabilities():
+    facts = load_first_three_sample_facts()[0]
+    facts["leave_time"] = "07:00"
+    facts["rain_chance_at_leave_percent"] = 60
+    facts["is_rainy_at_leave"] = False
+
+    with pytest.raises(ValueError, match="is_rainy_at_leave must match"):
+        validate_facts(facts)
+
+
+def test_production_model_defaults():
+    from app.ai.payo import MODEL_NAME, SECONDARY_MODEL_NAME
+
+    assert MODEL_NAME == "anthropic/claude-haiku-5.5"
+    assert SECONDARY_MODEL_NAME == "openai/gpt-5.6-luna"
+    assert MODEL_NAME != SECONDARY_MODEL_NAME
 
 
 def test_build_model_uses_env_key_and_ten_second_timeout(monkeypatch):

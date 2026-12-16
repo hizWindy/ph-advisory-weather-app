@@ -10,6 +10,7 @@ from ai.try_models import (
     find_unsupported_numbers,
     parse_sample_cases,
 )
+from app.ai.payo import validate_facts
 
 
 class TryModelsTests(unittest.TestCase):
@@ -24,16 +25,17 @@ class TryModelsTests(unittest.TestCase):
         self.assertIn("Based sa heat level", self.prompt)
         self.assertIn("Expected Taglish payo", self.prompt)
 
-    def test_all_ten_cases_parse_and_match_contract_shape(self):
-        self.assertEqual(len(self.samples), 10)
+    def test_all_fifteen_cases_parse_and_match_contract_shape(self):
+        self.assertEqual(len(self.samples), 15)
         for sample in self.samples.values():
             self.assertEqual(sample.facts["language"], "taglish")
+            validate_facts(sample.facts)
             self.assertEqual(
                 set(sample.facts),
                 {
                     "city", "date", "language", "rain_chance_by_hour", "leave_time",
-                    "rain_chance_at_leave_percent", "return_time",
-                    "rain_chance_at_return_percent", "heat_level",
+                    "rain_chance_at_leave_percent", "is_rainy_at_leave", "return_time",
+                    "rain_chance_at_return_percent", "is_rainy_at_return", "heat_level",
                 },
             )
 
