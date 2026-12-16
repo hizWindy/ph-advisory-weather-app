@@ -20,9 +20,10 @@ interface ForecastDayItem {
 }
 
 interface SevenDayOutlookCardProps {
-  city?: string | { id?: string; name?: string } | null;
+  city?: string | { id?: string; slug?: string; name?: string } | null;
   defaultExpanded?: boolean;
   compact?: boolean;
+  fallbackRainProb?: number;
 }
 
 const SHORT_WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -179,7 +180,71 @@ function toWeatherCondition(
   return fallbackIsRainy ? 'rainy' : 'partly-cloudy';
 }
 
-function normalizeForecastDays(payload: unknown): ForecastDayItem[] {
+function parsePercentOrNull(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.round(raw) : null;
+  }
+  if (typeof raw === 'string') {
+    const cleaned = raw.replace('%', '').trim();
+    if (!cleaned) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? Math.round(parsed) : null;
+  }
+  return null;
+}
+
+function pickRainChance(
+  item: Record<string, unknown>,
+  fallback: number
+): number {
+  const rainObj =
+    item.rain && typeof item.rain === 'object'
+      ? (item.rain as Record<string, unknown>)
+      : null;
+  const precipObj =
+    item.precipitation && typeof item.precipitation === 'object'
+      ? (item.precipitation as Record<string, unknown>)
+      : null;
+
+  const candidates: unknown[] = [
+    item.max_rain_chance,
+    item.maxRainChance,
+    item.rain_chance,
+    item.rainChance,
+    item.rain_prob,
+    item.rainProb,
+    item.rain_probability,
+    item.rainProbability,
+    item.rain_percent,
+    item.rainPercent,
+    item.chance_of_rain,
+    item.chanceOfRain,
+    item.precipitation_probability,
+    item.precipitation_chance,
+    item.precip_prob,
+    item.precipProb,
+    item.precipChance,
+    item.pop,
+    rainObj?.chance,
+    rainObj?.probability,
+    precipObj?.probability,
+  ];
+
+  for (const rawVal of candidates) {
+    const parsed = parsePercentOrNull(rawVal);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+
+  return fallback;
+}
+
+function normalizeForecastDays(
+  payload: unknown,
+  defaultTodayRain = 0
+): ForecastDayItem[] {
   const record =
     payload && typeof payload === 'object'
       ? (payload as Record<string, unknown>)
@@ -206,20 +271,9 @@ function normalizeForecastDays(payload: unknown): ForecastDayItem[] {
       : Number(item.rainy_hours ?? item.rainyHours ?? 0);
 
     const hasRainyHours = Boolean(item.has_rainy_hours ?? rainyHoursCount > 0);
-    const rainChance = Math.round(
-      Number(
-        item.rain_chance ??
-          item.rainChance ??
-          item.rain_prob ??
-          item.rainProb ??
-          item.rain_probability ??
-          item.precipitation_probability ??
-          item.pop ??
-          0
-      )
-    );
+    const dayFallbackRain = idx === 0 ? defaultTodayRain : 0;
+    const safeRainChance = pickRainChance(item, dayFallbackRain);
 
-    const safeRainChance = Number.isFinite(rainChance) ? rainChance : 0;
     const rawCondition = item.condition ?? item.weather_condition;
     const rawDateStr = String(item.date ?? item.date_label ?? item.dateLabel ?? '');
 
@@ -270,6 +324,7 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
   city: cityProp,
   defaultExpanded = false,
   compact = false,
+  fallbackRainProb,
 }) => {
   const { activeCity, preferences, now, isLoading: contextLoading } = useAdlaw();
   const lang = preferences?.language ?? 'tl';
@@ -278,12 +333,15 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
   const cityId =
     typeof cityProp === 'string'
       ? cityProp
-      : cityProp?.id ?? activeCity?.id ?? '';
+      : cityProp?.id ?? cityProp?.slug ?? activeCity?.id ?? '';
 
   const cityName =
     typeof cityProp === 'object' && cityProp?.name
       ? cityProp.name
       : activeCity?.name ?? cityId;
+
+  const todayFallbackRain =
+    parsePercentOrNull(fallbackRainProb ?? activeCity?.rainProb) ?? 0;
 
   const [days, setDays] = useState<ForecastDayItem[]>([]);
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -300,7 +358,7 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
       try {
         const data = await getForecast(cityId);
         if (!ignore) {
-          setDays(normalizeForecastDays(data));
+          setDays(normalizeForecastDays(data, todayFallbackRain));
         }
       } catch (err) {
         if (!ignore) {
@@ -320,7 +378,7 @@ export const SevenDayOutlookCard: React.FC<SevenDayOutlookCardProps> = ({
     return () => {
       ignore = true;
     };
-  }, [cityId]);
+  }, [cityId, todayFallbackRain]);
 
   if (contextLoading || loading) {
     return <SkeletonDaily count={defaultExpanded ? 7 : 4} />;

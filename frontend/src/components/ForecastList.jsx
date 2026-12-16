@@ -39,6 +39,22 @@ const SHORT_MONTHS_TL = [
   'Dis',
 ];
 
+function toCleanCityKey(city) {
+  if (!city) return '';
+  const raw =
+    typeof city === 'object'
+      ? city.id || city.slug || city.name || ''
+      : String(city);
+
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/^metro[\s-]+/i, '')
+    .replace(/[\s-]+metro[\s-]+manila$/i, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function parseDateParts(rawDate, idx, fallbackNow) {
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(rawDate || '').trim());
   if (isoMatch) {
@@ -142,7 +158,66 @@ function toWeatherCondition(raw, fallbackIsRainy) {
   return fallbackIsRainy ? 'rainy' : 'partly-cloudy';
 }
 
-function normalizeForecastDays(payload) {
+function parsePercentOrNull(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) ? Math.round(raw) : null;
+  }
+  if (typeof raw === 'string') {
+    const cleaned = raw.replace('%', '').trim();
+    if (!cleaned) return null;
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? Math.round(parsed) : null;
+  }
+  return null;
+}
+
+function pickRainPercentage(item) {
+  const candidates = [
+    item?.max_rain_chance,
+    item?.maxRainChance,
+    item?.rain_chance,
+    item?.rainChance,
+    item?.rain_prob,
+    item?.rainProb,
+    item?.rain_probability,
+    item?.rainProbability,
+    item?.rain_percent,
+    item?.rainPercent,
+    item?.chance_of_rain,
+    item?.chanceOfRain,
+    item?.precipitation_probability,
+    item?.precipitation_chance,
+    item?.precip_prob,
+    item?.precipProb,
+    item?.precipChance,
+    item?.pop,
+    item?.rain?.chance,
+    item?.rain?.probability,
+    item?.precipitation?.probability,
+  ];
+
+  for (const val of candidates) {
+    const parsed = parsePercentOrNull(val);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+
+  return null;
+}
+
+function toNumberOrFallback(raw, fallback = 0) {
+  if (raw === null || raw === undefined || raw === '') return fallback;
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : fallback;
+  if (typeof raw === 'string') {
+    const parsed = Number(raw.trim());
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  return fallback;
+}
+
+function normalizeForecastDays(payload, fallbackRainProb = 0) {
   const rawList = Array.isArray(payload)
     ? payload
     : Array.isArray(payload?.days)
@@ -153,25 +228,23 @@ function normalizeForecastDays(payload) {
     ? payload.daily
     : [];
 
+  const cityDefaultRain = parsePercentOrNull(fallbackRainProb) ?? 0;
+
   return rawList.slice(0, 7).map((item, idx) => {
     const rainyHoursCount = Array.isArray(item.rainy_hours)
       ? item.rainy_hours.length
-      : Number(item.rainy_hours ?? item.rainyHours ?? 0);
+      : toNumberOrFallback(item.rainy_hours ?? item.rainyHours, 0);
 
     const hasRainyHours = Boolean(item.has_rainy_hours ?? rainyHoursCount > 0);
-    const rainChance = Math.round(
-      Number(
-        item.rain_chance ??
-          item.rainChance ??
-          item.rain_prob ??
-          item.rainProb ??
-          item.rain_probability ??
-          item.precipitation_probability ??
-          item.pop ??
-          0
-      )
-    );
-    const safeRainChance = Number.isFinite(rainChance) ? rainChance : 0;
+    const parsedRain = pickRainPercentage(item);
+
+    const safeRainChance =
+      parsedRain !== null
+        ? parsedRain
+        : idx === 0
+        ? cityDefaultRain
+        : 0;
+
     const rawDateStr = String(item.date ?? item.date_label ?? item.dateLabel ?? '');
 
     return {
@@ -188,23 +261,23 @@ function normalizeForecastDays(payload) {
         item.condition ?? item.weather_condition,
         hasRainyHours || safeRainChance >= 50
       ),
-      highC: Number(
+      highC: toNumberOrFallback(
         item.high ??
           item.high_c ??
           item.highC ??
           item.high_temp ??
           item.temp_max ??
-          item.max_temp ??
-          0
+          item.max_temp,
+        0
       ),
-      lowC: Number(
+      lowC: toNumberOrFallback(
         item.low ??
           item.low_c ??
           item.lowC ??
           item.low_temp ??
           item.temp_min ??
-          item.min_temp ??
-          0
+          item.min_temp,
+        0
       ),
       rainChance: safeRainChance,
     };
@@ -216,15 +289,12 @@ export default function ForecastList({ city: cityProp, defaultExpanded = false }
   const lang = preferences?.language ?? 'tl';
   const tempUnit = preferences?.units?.temp ?? 'C';
 
-  const cityId =
-    typeof cityProp === 'string'
-      ? cityProp
-      : cityProp?.id ?? activeCity?.id ?? '';
+  const cityKey = toCleanCityKey(cityProp ?? activeCity);
 
   const cityName =
     typeof cityProp === 'object' && cityProp?.name
       ? cityProp.name
-      : activeCity?.name ?? cityId;
+      : activeCity?.name ?? cityKey;
 
   const [days, setDays] = useState([]);
   const [expanded, setExpanded] = useState(defaultExpanded);
@@ -233,16 +303,16 @@ export default function ForecastList({ city: cityProp, defaultExpanded = false }
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
-    if (!cityId) return;
+    if (!cityKey) return;
     let ignore = false;
 
     async function fetchCityForecast() {
       setLoading(true);
       setError(null);
       try {
-        const data = await getForecast(cityId);
+        const data = await getForecast(cityKey);
         if (!ignore) {
-          setDays(normalizeForecastDays(data));
+          setDays(normalizeForecastDays(data, activeCity?.rainProb ?? 0));
         }
       } catch (err) {
         if (!ignore) {
@@ -262,7 +332,7 @@ export default function ForecastList({ city: cityProp, defaultExpanded = false }
     return () => {
       ignore = true;
     };
-  }, [cityId, retryKey]);
+  }, [cityKey, retryKey, activeCity?.rainProb]);
 
   if (loading) {
     return <SkeletonDaily count={defaultExpanded ? 7 : 4} />;
