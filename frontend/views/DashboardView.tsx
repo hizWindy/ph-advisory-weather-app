@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowTopRightOnSquareIcon,
@@ -12,7 +12,9 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { ExclamationTriangleIcon as ExclamationTriangleSolid } from '@heroicons/react/24/solid';
-import { useAdlaw } from '../context/AdlawContext';
+// @ts-ignore
+import { getForecast, getPayo } from '../src/api';
+import { useAdlaw } from '../src/context/AdlawContext';
 import {
   DAY_ORDER,
   format12hTime,
@@ -26,12 +28,37 @@ import {
   getGreeting,
   getHeatDetailAdvice,
   getHeatSummary,
-  getHeatTier,
-  getHeatTierLabel,
   getHourlyRainAtTime,
-} from '../utils/weatherHelpers';
-import { WeatherIcon } from '../components/WeatherIcon';
-import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
+} from '../src/utils/weatherHelpers';
+import { WeatherIcon } from '../src/components/WeatherIcon';
+import { HorizontalScrollStrip } from '../src/components/HorizontalScrollStrip';
+
+const HEAT_CAUTION_MIN_C = 32;
+const HEAT_DANGER_MIN_C = 42;
+
+type HeatTierKey = 'ok' | 'caution' | 'danger';
+
+function getHeatTierFromFeelsLike(feelsLikeC: number): HeatTierKey {
+  if (!Number.isFinite(feelsLikeC)) return 'ok';
+  if (feelsLikeC >= HEAT_DANGER_MIN_C) return 'danger';
+  if (feelsLikeC >= HEAT_CAUTION_MIN_C) return 'caution';
+  return 'ok';
+}
+
+function getTierBadgeLabel(tier: HeatTierKey, lang: 'tl' | 'en'): string {
+  if (tier === 'danger') return lang === 'tl' ? 'Delikado' : 'Danger';
+  if (tier === 'caution') return lang === 'tl' ? 'Mag-ingat' : 'Caution';
+  return 'OK';
+}
+
+function toFiniteNumber(val: unknown, fallback: number): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const parsed = Number(val.replace('%', '').trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
 
 export const DashboardView: React.FC = () => {
   const {
@@ -48,45 +75,180 @@ export const DashboardView: React.FC = () => {
   const [heatExpanded, setHeatExpanded] = useState(false);
   const [payoExpanded, setPayoExpanded] = useState(false);
   const [sevenDayExpanded, setSevenDayExpanded] = useState(false);
+  const [forecastData, setForecastData] = useState<any>(null);
+  const [payoText, setPayoText] = useState('');
 
   const { language: lang, units, name } = preferences;
   const isNight = timeOfDay === 'night';
+
+  const jsDay = now.getDay();
+  const dayKey = DAY_ORDER[(jsDay + 6) % 7];
+  const todayPlan = planner?.days?.[dayKey];
+  const leaveTime = todayPlan?.alisTime || '08:00';
+  const returnTime = todayPlan?.uwiTime || '17:00';
+
+  useEffect(() => {
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (!cityKey) return;
+    let cancelled = false;
+    setForecastData(null);
+
+    getForecast(cityKey)
+      .then((data: any) => {
+        if (!cancelled) setForecastData(data);
+      })
+      .catch(() => {
+        if (!cancelled) setForecastData(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id, activeCity?.name]);
+
+  useEffect(() => {
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (!cityKey) return;
+    let cancelled = false;
+
+    getPayo({ city: cityKey, leave: leaveTime, return: returnTime, lang })
+      .then((res: any) => {
+        if (!cancelled) {
+          setPayoText(
+            typeof res?.payo === 'string'
+              ? res.payo
+              : typeof res?.message === 'string'
+                ? res.message
+                : ''
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPayoText('');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id, activeCity?.name, leaveTime, returnTime, lang]);
+
+  const liveWeatherSource = useMemo(() => {
+    const firstDay = Array.isArray(forecastData?.days) ? forecastData.days[0] : null;
+    const current = forecastData?.current || forecastData || {};
+
+    return {
+      ...activeCity,
+      tempC: toFiniteNumber(current.temp_c ?? current.tempC, activeCity.tempC),
+      feelsLikeC: toFiniteNumber(
+        current.feels_like_c ??
+          current.feelsLikeC ??
+          current.heat_index_c ??
+          current.heatIndexC,
+        activeCity.feelsLikeC
+      ),
+      highC: toFiniteNumber(
+        firstDay?.high_c ?? firstDay?.high ?? current.high_c ?? current.highC,
+        activeCity.highC
+      ),
+      lowC: toFiniteNumber(
+        firstDay?.low_c ?? firstDay?.low ?? current.low_c ?? current.lowC,
+        activeCity.lowC
+      ),
+      rainProb: toFiniteNumber(
+        firstDay?.max_rain_chance ?? current.rain_prob ?? current.rainProb,
+        activeCity.rainProb
+      ),
+      windKmh: toFiniteNumber(
+        current.wind_kmh ?? current.windKmh,
+        activeCity.windKmh
+      ),
+    };
+  }, [activeCity, forecastData]);
+
+  const getRainAtHour = useCallback(
+    (timeStr: string, fallback: number): number => {
+      const hourly = Array.isArray(forecastData)
+        ? forecastData
+        : Array.isArray(forecastData?.hourly)
+          ? forecastData.hourly
+          : null;
+
+      if (!hourly?.length || !timeStr.includes(':')) return fallback;
+      const targetHour = Number(timeStr.split(':')[0]);
+      if (Number.isNaN(targetHour)) return fallback;
+
+      const match = hourly.find((slot: any) => Number(slot?.hour) === targetHour);
+      const prob =
+        match?.rainProb ??
+        match?.rain_prob ??
+        match?.rainChance ??
+        match?.rain_chance ??
+        match?.precipProb;
+      return typeof prob === 'number' && Number.isFinite(prob) ? prob : fallback;
+    },
+    [forecastData]
+  );
 
   const alert = activeCity.alert;
   const showBanner =
     Boolean(alert?.active) && !dismissedAlerts.includes(alert!.id);
 
-  const heatTier = getHeatTier(activeCity.feelsLikeC);
-  const heatSummary = getHeatSummary(activeCity, units, lang);
-  const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
-  const payoBlocks = getDailyPayoBlocks(activeCity, units, lang, timeOfDay);
+  const heatTier = getHeatTierFromFeelsLike(liveWeatherSource.feelsLikeC);
+  const heatTierLabel = getTierBadgeLabel(heatTier, lang);
+  const heatSummary = getHeatSummary(liveWeatherSource, units, lang);
+  const heatDetails = getHeatDetailAdvice(liveWeatherSource, units, lang);
+  const payoBlocks = getDailyPayoBlocks(liveWeatherSource, units, lang, timeOfDay);
   const visiblePayoBlocks = payoExpanded
     ? payoBlocks
     : [payoBlocks.find((p) => p.isCurrent) || payoBlocks[0]];
 
-  // Today's commute rain checker
-  const jsDay = now.getDay(); // 0=Sun..6=Sat
-  const dayKey = DAY_ORDER[(jsDay + 6) % 7];
-  const todayPlan = planner.days[dayKey];
-  const alisForecast = getHourlyRainAtTime(activeCity, todayPlan.alisTime);
-  const uwiForecast = getHourlyRainAtTime(activeCity, todayPlan.uwiTime);
+  const alisFallback = getHourlyRainAtTime(liveWeatherSource, leaveTime);
+  const uwiFallback = getHourlyRainAtTime(liveWeatherSource, returnTime);
+  const alisRainProb = getRainAtHour(
+    leaveTime,
+    alisFallback?.rainProb ?? liveWeatherSource.rainProb
+  );
+  const uwiRainProb = getRainAtHour(
+    returnTime,
+    uwiFallback?.rainProb ?? liveWeatherSource.rainProb
+  );
 
-  // 24-hour strip starting from current hour
   const currentHour = now.getHours();
+  const apiHourly = Array.isArray(forecastData)
+    ? forecastData
+    : Array.isArray(forecastData?.hourly)
+      ? forecastData.hourly
+      : null;
+
   const next24Hours = Array.from({ length: 24 }, (_, idx) => {
     const h = (currentHour + idx) % 24;
-    const item =
+    const apiSlot = apiHourly?.find((s: any) => Number(s?.hour) === h);
+    const localItem =
       activeCity.hourly.find((x) => x.hour === h) || activeCity.hourly[0];
-    return { ...item, isNow: idx === 0 };
+
+    return {
+      ...localItem,
+      hour: h,
+      tempC: toFiniteNumber(
+        apiSlot?.temp_c ?? apiSlot?.tempC,
+        localItem?.tempC ?? liveWeatherSource.tempC
+      ),
+      rainProb: toFiniteNumber(
+        apiSlot?.rainProb ??
+          apiSlot?.rain_prob ??
+          apiSlot?.rain_chance ??
+          apiSlot?.rainChance,
+        localItem?.rainProb ?? liveWeatherSource.rainProb
+      ),
+      isNow: idx === 0,
+    };
   });
 
-  // 7-day outlook (today + next 6 days)
   const sevenDays = activeCity.daily.filter((d) => d.dayOffset >= 0).slice(0, 7);
   const visibleDays = sevenDayExpanded ? sevenDays : sevenDays.slice(0, 3);
 
   return (
     <div className="space-y-4">
-      {/* Dismissible Severe Weather / TCWS Banner (only when active) */}
       {showBanner && alert && (
         <motion.section
           initial={{ opacity: 0, y: -8 }}
@@ -155,7 +317,6 @@ export const DashboardView: React.FC = () => {
         </motion.section>
       )}
 
-      {/* Hero Weather Card */}
       <section className="adlaw-card space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div>
@@ -189,7 +350,6 @@ export const DashboardView: React.FC = () => {
           </button>
         </div>
 
-        {/* Weather Icon + 39px Temp + Condition */}
         <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-3">
             <div
@@ -210,7 +370,7 @@ export const DashboardView: React.FC = () => {
               className="type-39 font-bold tabular-nums"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {formatTemp(activeCity.tempC, units.temp)}
+              {formatTemp(liveWeatherSource.tempC, units.temp)}
             </span>
           </div>
 
@@ -226,12 +386,11 @@ export const DashboardView: React.FC = () => {
               style={{ color: 'var(--adlaw-ink-muted)' }}
             >
               {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
-              {formatTemp(activeCity.feelsLikeC, units.temp)}
+              {formatTemp(liveWeatherSource.feelsLikeC, units.temp)}
             </div>
           </div>
         </div>
 
-        {/* 3 Metric Tiles */}
         <div className="grid grid-cols-3 gap-2">
           <div className="adlaw-tile">
             <div
@@ -244,8 +403,8 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums mt-1"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {formatTemp(activeCity.highC, units.temp)}/
-              {formatTemp(activeCity.lowC, units.temp)}
+              {formatTemp(liveWeatherSource.highC, units.temp)}/
+              {formatTemp(liveWeatherSource.lowC, units.temp)}
             </div>
           </div>
           <div className="adlaw-tile">
@@ -259,7 +418,7 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums mt-1"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {activeCity.rainProb}%
+              {liveWeatherSource.rainProb}%
             </div>
           </div>
           <div className="adlaw-tile">
@@ -273,13 +432,12 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums mt-1"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {formatWind(activeCity.windKmh, units.wind)}
+              {formatWind(liveWeatherSource.windKmh, units.wind)}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Heat & Humidity Check Card */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -320,7 +478,7 @@ export const DashboardView: React.FC = () => {
             ) : (
               <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
             )}
-            <span>{getHeatTierLabel(heatTier, lang)}</span>
+            <span>{heatTierLabel}</span>
           </span>
         </div>
 
@@ -329,6 +487,16 @@ export const DashboardView: React.FC = () => {
           style={{ color: 'var(--adlaw-ink)' }}
         >
           {heatSummary}
+        </p>
+
+        <p
+          className="type-16 tabular-nums"
+          style={{ color: 'var(--adlaw-ink-muted)' }}
+        >
+          OK &lt;{HEAT_CAUTION_MIN_C}°C ·{' '}
+          {lang === 'tl' ? 'Mag-ingat' : 'Caution'} {HEAT_CAUTION_MIN_C}–
+          {HEAT_DANGER_MIN_C - 1}°C ·{' '}
+          {lang === 'tl' ? 'Delikado' : 'Danger'} ≥{HEAT_DANGER_MIN_C}°C
         </p>
 
         {heatExpanded && (
@@ -371,7 +539,6 @@ export const DashboardView: React.FC = () => {
         </button>
       </motion.section>
 
-      {/* Payo ngayong araw Card */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -462,7 +629,6 @@ export const DashboardView: React.FC = () => {
         </button>
       </motion.section>
 
-      {/* Oras ng Alis / Oras ng Uwi Commute Rain Checker */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -495,7 +661,7 @@ export const DashboardView: React.FC = () => {
           className="type-16"
           style={{ color: 'var(--adlaw-ink-muted)' }}
         >
-          {planner.originCity} → {planner.destinationCity}
+          {planner?.originCity} → {planner?.destinationCity}
         </p>
 
         <div className="grid grid-cols-2 gap-2">
@@ -510,13 +676,13 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {format12hTime(todayPlan.alisTime)}
+              {format12hTime(leaveTime)}
             </div>
             <div
               className="type-16 font-bold tabular-nums"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisForecast.rainProb}%
+              {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisRainProb}%
             </div>
           </div>
 
@@ -531,31 +697,29 @@ export const DashboardView: React.FC = () => {
               className="type-16 font-bold tabular-nums"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {format12hTime(todayPlan.uwiTime)}
+              {format12hTime(returnTime)}
             </div>
             <div
               className="type-16 font-bold tabular-nums"
               style={{ color: 'var(--adlaw-ink)' }}
             >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiForecast.rainProb}%
+              {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiRainProb}%
             </div>
           </div>
         </div>
 
         <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-          {getCommuteAdvice(
-            Math.max(alisForecast.rainProb, uwiForecast.rainProb),
-            uwiForecast.rainProb >= alisForecast.rainProb
-              ? todayPlan.uwiTime
-              : todayPlan.alisTime,
-            planner.destinationCity,
-            lang,
-            uwiForecast.rainProb >= alisForecast.rainProb
-          )}
+          {payoText ||
+            getCommuteAdvice(
+              Math.max(alisRainProb, uwiRainProb),
+              uwiRainProb >= alisRainProb ? returnTime : leaveTime,
+              planner?.destinationCity || activeCity.name,
+              lang,
+              uwiRainProb >= alisRainProb
+            )}
         </p>
       </motion.section>
 
-      {/* Horizontal 24-Hour Forecast Strip */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
@@ -612,7 +776,6 @@ export const DashboardView: React.FC = () => {
         </HorizontalScrollStrip>
       </motion.section>
 
-      {/* Progressive-disclosure 7-Day Outlook */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}

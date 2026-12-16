@@ -2,12 +2,14 @@ import React from 'react';
 
 const HEAT_LEVELS = {
   OK: {
-    label: 'OK',
+    key: 'OK',
+    labelTl: 'OK',
+    labelEn: 'OK',
     threshold: '<32°C',
     badgeBg: '#2E6F6D',
     badgeText: '#FFF9E1',
     accentBorder: '#79B7B5',
-    tips: [
+    tipsTl: [
       'Mag-hydrate pa rin nang regular lalo na kapag lumalabas at may errands.',
       'Okay naman mag-outdoor activities ngayon, pero medyo mainit pa rin kapag tirik ang araw.',
     ],
@@ -16,13 +18,15 @@ const HEAT_LEVELS = {
       'Normal outdoor activities are comfortable, though midday sun can still feel warm.',
     ],
   },
-  'Mag-ingat': {
-    label: 'Mag-ingat',
-    threshold: '33–41°C',
+  CAUTION: {
+    key: 'CAUTION',
+    labelTl: 'Mag-ingat',
+    labelEn: 'Caution',
+    threshold: '32–41°C',
     badgeBg: '#6B2135',
     badgeText: '#FFF9E1',
     accentBorder: '#6B2135',
-    tips: [
+    tipsTl: [
       'Uminom ng tubig kahit hindi pa nauuhaw, at mag-rest sa lilim kapag kaya.',
       'Magsuot ng presko at light-colored na damit, at iwasan muna ang matinding init sa tanghali.',
     ],
@@ -31,13 +35,15 @@ const HEAT_LEVELS = {
       'Wear light, breathable clothing and limit strenuous activity under direct midday sun.',
     ],
   },
-  Delikado: {
-    label: 'Delikado',
+  DANGER: {
+    key: 'DANGER',
+    labelTl: 'Delikado',
+    labelEn: 'Danger',
     threshold: '≥42°C',
     badgeBg: '#850021',
     badgeText: '#FFF9E1',
     accentBorder: '#850021',
-    tips: [
+    tipsTl: [
       'Iwasan ang matagal na exposure sa labas at manatili sa malamig o maayos ang hangin na lugar.',
       'Bantayan ang sarili at iba kung may signs ng heat exhaustion tulad ng hilo, sakit ng ulo, o sobrang pagpapawis.',
     ],
@@ -48,17 +54,77 @@ const HEAT_LEVELS = {
   },
 };
 
-export default function HeatCard({ forecast, mockLevel, lang = 'tl' }) {
-  const rawLevel = mockLevel || forecast?.heat_level || forecast?.heatLevel || 'OK';
-  const levelConfig = HEAT_LEVELS[rawLevel] || HEAT_LEVELS.OK;
+function resolveHeatConfig(rawLevel, feelsLikeTemp) {
+  const normalized = String(rawLevel || '').trim().toLowerCase();
 
-  const feelsLike =
+  if (
+    normalized.includes('delikado') ||
+    normalized.includes('danger') ||
+    normalized === 'high'
+  ) {
+    return HEAT_LEVELS.DANGER;
+  }
+
+  if (
+    normalized.includes('mag-ingat') ||
+    normalized.includes('caution') ||
+    normalized === 'moderate'
+  ) {
+    return HEAT_LEVELS.CAUTION;
+  }
+
+  if (normalized === 'ok' || normalized === 'low') {
+    if (typeof feelsLikeTemp === 'number' && Number.isFinite(feelsLikeTemp)) {
+      if (feelsLikeTemp >= 42) return HEAT_LEVELS.DANGER;
+      if (feelsLikeTemp >= 32) return HEAT_LEVELS.CAUTION;
+    }
+    return HEAT_LEVELS.OK;
+  }
+
+  if (typeof feelsLikeTemp === 'number' && Number.isFinite(feelsLikeTemp)) {
+    if (feelsLikeTemp >= 42) return HEAT_LEVELS.DANGER;
+    if (feelsLikeTemp >= 32) return HEAT_LEVELS.CAUTION;
+  }
+
+  return HEAT_LEVELS.OK;
+}
+
+function parseFeelsLike(forecast) {
+  const raw =
     forecast?.feels_like ??
     forecast?.feelsLike ??
+    forecast?.feels_like_c ??
+    forecast?.feelsLikeC ??
     forecast?.heat_index ??
-    forecast?.heatIndex;
+    forecast?.heatIndex ??
+    forecast?.heat_index_c ??
+    forecast?.heatIndexC ??
+    forecast?.current?.feels_like_c ??
+    forecast?.current?.heat_index_c;
 
-  const activeTips = lang === 'en' ? levelConfig.tipsEn : levelConfig.tips;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+export default function HeatCard({ forecast, mockLevel, lang = 'tl' }) {
+  const isEn = lang === 'en';
+  const feelsLike = parseFeelsLike(forecast);
+
+  const rawLevel =
+    mockLevel ||
+    forecast?.heat_level ||
+    forecast?.heatLevel ||
+    forecast?.heat_tier ||
+    forecast?.heatTier ||
+    null;
+
+  const levelConfig = resolveHeatConfig(rawLevel, feelsLike);
+  const levelLabel = isEn ? levelConfig.labelEn : levelConfig.labelTl;
+  const activeTips = isEn ? levelConfig.tipsEn : levelConfig.tipsTl;
 
   return (
     <div
@@ -71,10 +137,23 @@ export default function HeatCard({ forecast, mockLevel, lang = 'tl' }) {
         padding: '1.25rem',
       }}
     >
-      {/* Header matching "Init at alinsangan" + level pill */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-        <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#1E1815' }}>
-          Init at alinsangan
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '0.5rem',
+        }}
+      >
+        <h3
+          style={{
+            margin: 0,
+            fontSize: '1.05rem',
+            fontWeight: 700,
+            color: '#1E1815',
+          }}
+        >
+          {isEn ? 'Heat and humidity' : 'Init at alinsangan'}
         </h3>
         <span
           style={{
@@ -86,21 +165,31 @@ export default function HeatCard({ forecast, mockLevel, lang = 'tl' }) {
             fontWeight: 600,
           }}
         >
-          {levelConfig.label}
+          {levelLabel}
         </span>
       </div>
 
-      {/* Feels-like reading */}
       <div style={{ margin: '0.85rem 0' }}>
-        <span style={{ fontSize: '1.75rem', fontWeight: 700, color: '#1E1815' }}>
-          {feelsLike != null ? `${Math.round(feelsLike)}°C` : '--°C'}
+        <span
+          style={{
+            fontSize: '1.75rem',
+            fontWeight: 700,
+            color: '#1E1815',
+          }}
+        >
+          {feelsLike !== null ? `${Math.round(feelsLike)}°C` : '--°C'}
         </span>
-        <span style={{ marginLeft: '0.5rem', fontSize: '0.85rem', color: '#5C5147' }}>
-          Feels like ({levelConfig.threshold})
+        <span
+          style={{
+            marginLeft: '0.5rem',
+            fontSize: '0.85rem',
+            color: '#5C5147',
+          }}
+        >
+          {isEn ? 'Feels like' : 'Ramdam'} ({levelConfig.threshold})
         </span>
       </div>
 
-      {/* 2 Tips box matching the warm sand inner container */}
       <div
         style={{
           backgroundColor: '#F3EAD2',
@@ -109,18 +198,37 @@ export default function HeatCard({ forecast, mockLevel, lang = 'tl' }) {
           padding: '0.75rem 1rem',
         }}
       >
-        <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.85rem', color: '#1E1815', lineHeight: 1.5 }}>
+        <ul
+          style={{
+            margin: 0,
+            paddingLeft: '1.1rem',
+            fontSize: '0.85rem',
+            color: '#1E1815',
+            lineHeight: 1.5,
+          }}
+        >
           {activeTips.slice(0, 2).map((tip, index) => (
-            <li key={index} style={{ marginBottom: index === 0 ? '0.35rem' : 0 }}>
+            <li
+              key={index}
+              style={{ marginBottom: index === 0 ? '0.35rem' : 0 }}
+            >
               {tip}
             </li>
           ))}
         </ul>
       </div>
 
-      {/* Required disclaimer from Issue #71 */}
-      <p style={{ fontSize: '0.75rem', color: '#5C5147', marginTop: '0.75rem', marginBottom: 0 }}>
-        Estimate only. Check PAGASA for heat warnings.
+      <p
+        style={{
+          fontSize: '0.75rem',
+          color: '#5C5147',
+          marginTop: '0.75rem',
+          marginBottom: 0,
+        }}
+      >
+        {isEn
+          ? 'Estimate only. Check PAGASA for heat warnings.'
+          : 'Pagtataya lamang. Tingnan ang abiso ng PAGASA para sa heat warnings.'}
       </p>
     </div>
   );

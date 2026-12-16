@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getForecast, getPayo } from '../api';
 // @ts-ignore
-import ForecastList from '../components/ForecastList';
-// @ts-ignore
 import PayoCard from '../components/PayoCard';
 import { motion } from 'framer-motion';
 import {
@@ -30,8 +28,6 @@ import {
   getGreeting,
   getHeatDetailAdvice,
   getHeatSummary,
-  getHeatTier,
-  getHeatTierLabel,
   getHourlyRainAtTime,
 } from '../utils/weatherHelpers';
 import { buildNext24Hours, getManilaDay, getManilaHour } from '../utils/manilaTime';
@@ -56,10 +52,15 @@ interface HourlyForecastSlot {
   hour?: number | string;
   rainProb?: number;
   rain_prob?: number;
+  rainChance?: number;
+  rain_chance?: number;
   precipProb?: number;
 }
 
 type HeatLevelBucket = 'ok' | 'caution' | 'danger';
+
+const HEAT_CAUTION_MIN_C = 32;
+const HEAT_DANGER_MIN_C = 42;
 
 const HEAT_TIPS: Record<
   HeatLevelBucket,
@@ -97,23 +98,30 @@ const HEAT_TIPS: Record<
   },
 };
 
-function resolveHeatBucket(tier: string): HeatLevelBucket {
-  const normalized = tier.trim().toLowerCase();
-  if (
-    normalized.includes('danger') ||
-    normalized.includes('delikado') ||
-    normalized === 'high'
-  ) {
-    return 'danger';
-  }
-  if (
-    normalized.includes('caution') ||
-    normalized.includes('mag-ingat') ||
-    normalized === 'moderate'
-  ) {
-    return 'caution';
-  }
+function getHeatBucketFromIndex(feelsLikeC: number): HeatLevelBucket {
+  if (!Number.isFinite(feelsLikeC)) return 'ok';
+  if (feelsLikeC >= HEAT_DANGER_MIN_C) return 'danger';
+  if (feelsLikeC >= HEAT_CAUTION_MIN_C) return 'caution';
   return 'ok';
+}
+
+function getHeatTierText(bucket: HeatLevelBucket, lang: 'tl' | 'en'): string {
+  if (bucket === 'danger') {
+    return lang === 'tl' ? 'Delikado' : 'Danger';
+  }
+  if (bucket === 'caution') {
+    return lang === 'tl' ? 'Mag-ingat' : 'Caution';
+  }
+  return 'OK';
+}
+
+function toFiniteNumber(val: unknown, fallback: number): number {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string' && val.trim() !== '') {
+    const parsed = Number(val.replace('%', '').trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
 }
 
 function parseTimeToMinutes(timeStr: string | undefined): number | null {
@@ -184,10 +192,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [leaveTime, returnTime, lang]);
 
   useEffect(() => {
-    if (!activeCity?.id) return;
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (!cityKey) return;
     let cancelled = false;
+    setForecastData(null);
 
-    getForecast(activeCity.id)
+    getForecast(cityKey)
       .then((data) => {
         if (!cancelled) setForecastData(data);
       })
@@ -198,10 +208,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCity?.id]);
+  }, [activeCity?.id, activeCity?.name]);
 
   useEffect(() => {
-    if (timeValidationError || !activeCity?.id) {
+    const cityKey = activeCity?.id || activeCity?.name;
+    if (timeValidationError || !cityKey) {
       setPayoText('');
       setPayoLoading(false);
       return;
@@ -210,7 +221,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     let cancelled = false;
     setPayoLoading(true);
 
-    getPayo({ city: activeCity.id, leave: leaveTime, return: returnTime, lang })
+    getPayo({ city: cityKey, leave: leaveTime, return: returnTime, lang })
       .then((res: any) => {
         if (!cancelled) {
           setPayoText(
@@ -236,7 +247,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [activeCity?.id, leaveTime, returnTime, lang, timeValidationError]);
+  }, [activeCity?.id, activeCity?.name, leaveTime, returnTime, lang, timeValidationError]);
 
   const getRainProbAtTime = useCallback(
     (timeStr: string, fallback: number): number => {
@@ -260,8 +271,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           return currentDiff < bestDiff ? current : best;
         }, null as HourlyForecastSlot | null);
 
-      const prob = slot?.rainProb ?? slot?.rain_prob ?? slot?.precipProb;
-      return typeof prob === 'number' ? prob : fallback;
+      const prob =
+        slot?.rainProb ??
+        slot?.rain_prob ??
+        slot?.rainChance ??
+        slot?.rain_chance ??
+        slot?.precipProb;
+      return typeof prob === 'number' && Number.isFinite(prob) ? prob : fallback;
     },
     [forecastData]
   );
@@ -287,26 +303,87 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   }
 
+  const firstDay = Array.isArray(forecastData?.days) ? forecastData.days[0] : null;
+  const currentPayload = forecastData?.current || forecastData || {};
+
+  const liveTempC = toFiniteNumber(
+    currentPayload.temp_c ?? currentPayload.tempC,
+    activeCity.tempC
+  );
+  const liveFeelsLikeC = toFiniteNumber(
+    currentPayload.feels_like_c ??
+      currentPayload.feelsLikeC ??
+      currentPayload.heat_index_c ??
+      currentPayload.heatIndexC,
+    activeCity.feelsLikeC
+  );
+  const liveHumidity = toFiniteNumber(
+    currentPayload.humidity,
+    activeCity.humidity
+  );
+  const liveUvIndex = toFiniteNumber(
+    currentPayload.uv_index ?? currentPayload.uvIndex,
+    activeCity.uvIndex
+  );
+  const liveVisibilityKm = toFiniteNumber(
+    currentPayload.visibility_km ?? currentPayload.visibilityKm,
+    activeCity.visibilityKm
+  );
+  const liveWindKmh = toFiniteNumber(
+    currentPayload.wind_kmh ?? currentPayload.windKmh,
+    activeCity.windKmh
+  );
+  const livePressureHpa = toFiniteNumber(
+    currentPayload.pressure_hpa ?? currentPayload.pressureHpa,
+    activeCity.pressureHpa
+  );
+  const liveHighC = toFiniteNumber(
+    firstDay?.high_c ?? firstDay?.high ?? currentPayload.high_c ?? currentPayload.highC,
+    activeCity.highC
+  );
+  const liveLowC = toFiniteNumber(
+    firstDay?.low_c ?? firstDay?.low ?? currentPayload.low_c ?? currentPayload.lowC,
+    activeCity.lowC
+  );
+  const liveRainProb = toFiniteNumber(
+    firstDay?.max_rain_chance ?? currentPayload.rain_prob ?? currentPayload.rainProb,
+    activeCity.rainProb
+  );
+
+  const liveWeatherSource = {
+    ...activeCity,
+    tempC: liveTempC,
+    feelsLikeC: liveFeelsLikeC,
+    humidity: liveHumidity,
+    uvIndex: liveUvIndex,
+    visibilityKm: liveVisibilityKm,
+    windKmh: liveWindKmh,
+    pressureHpa: livePressureHpa,
+    highC: liveHighC,
+    lowC: liveLowC,
+    rainProb: liveRainProb,
+  };
+
   const alert = activeCity.alert;
   const showBanner =
     Boolean(alert?.active) && !dismissedAlerts.includes(alert!.id);
 
-  const heatTier = getHeatTier(activeCity.feelsLikeC);
-  const heatBucket = resolveHeatBucket(heatTier);
+  const heatBucket = getHeatBucketFromIndex(liveFeelsLikeC);
+  const heatTierLabel = getHeatTierText(heatBucket, lang);
   const activeHeatTips = HEAT_TIPS[heatBucket][lang];
-  const heatSummary = getHeatSummary(activeCity, units, lang);
-  const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
+  const heatSummary = getHeatSummary(liveWeatherSource, units, lang);
+  const heatDetails = getHeatDetailAdvice(liveWeatherSource, units, lang);
 
-  const alisForecast = getHourlyRainAtTime(activeCity, leaveTime);
-  const uwiForecast = getHourlyRainAtTime(activeCity, returnTime);
+  const alisForecast = getHourlyRainAtTime(liveWeatherSource, leaveTime);
+  const uwiForecast = getHourlyRainAtTime(liveWeatherSource, returnTime);
 
   const alisRainProb = getRainProbAtTime(
     leaveTime,
-    alisForecast?.rainProb ?? activeCity.rainProb
+    alisForecast?.rainProb ?? liveRainProb
   );
   const uwiRainProb = getRainProbAtTime(
     returnTime,
-    uwiForecast?.rainProb ?? activeCity.rainProb
+    uwiForecast?.rainProb ?? liveRainProb
   );
 
   const peakRainProb = Math.max(alisRainProb, uwiRainProb);
@@ -320,7 +397,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     isReturnHigherRisk
   );
 
-  const next24Hours = buildNext24Hours(activeCity, lang, now);
+  const next24Hours = buildNext24Hours(liveWeatherSource, lang, now);
   const topNews = newsItems[0];
 
   const heroCard = (
@@ -376,7 +453,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-39 font-bold tabular-nums"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {formatTemp(activeCity.tempC, units.temp)}
+            {formatTemp(liveTempC, units.temp)}
           </span>
         </div>
 
@@ -392,7 +469,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             style={{ color: 'var(--adlaw-ink-muted)' }}
           >
             {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
-            {formatTemp(activeCity.feelsLikeC, units.temp)}
+            {formatTemp(liveFeelsLikeC, units.temp)}
           </div>
         </div>
       </div>
@@ -406,8 +483,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 font-bold tabular-nums mt-1"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {formatTemp(activeCity.highC, units.temp)}/
-            {formatTemp(activeCity.lowC, units.temp)}
+            {formatTemp(liveHighC, units.temp)}/
+            {formatTemp(liveLowC, units.temp)}
           </div>
         </div>
         <div className="adlaw-tile">
@@ -418,7 +495,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 font-bold tabular-nums mt-1"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {activeCity.rainProb}%
+            {liveRainProb}%
           </div>
         </div>
         <div className="adlaw-tile">
@@ -429,7 +506,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 font-bold tabular-nums mt-1"
             style={{ color: 'var(--adlaw-ink)' }}
           >
-            {formatWind(activeCity.windKmh, units.wind)}
+            {formatWind(liveWindKmh, units.wind)}
           </div>
         </div>
       </div>
@@ -456,37 +533,43 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] border type-16 font-bold shrink-0"
           style={{
             backgroundColor:
-              heatTier === 'ok' ? 'var(--adlaw-tile)' : 'var(--adlaw-cta)',
+              heatBucket === 'ok' ? 'var(--adlaw-tile)' : 'var(--adlaw-cta)',
             borderColor:
-              heatTier === 'ok'
+              heatBucket === 'ok'
                 ? 'var(--adlaw-border-strong)'
                 : 'var(--adlaw-cta)',
             color:
-              heatTier === 'ok'
+              heatBucket === 'ok'
                 ? 'var(--adlaw-ink)'
                 : 'var(--adlaw-ink-on-cta)',
           }}
         >
-          {heatTier === 'ok' ? (
+          {heatBucket === 'ok' ? (
             <CheckIcon className="w-4 h-4 shrink-0" />
           ) : (
             <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
           )}
-          <span>{getHeatTierLabel(heatTier, lang)}</span>
+          <span>{heatTierLabel}</span>
         </span>
       </div>
 
       <div className="flex flex-col sm:flex-row items-center gap-4">
         <div className="w-full sm:w-44 shrink-0">
           <GaugeChart
-            value={activeCity.feelsLikeC}
+            value={liveFeelsLikeC}
             min={20}
             max={50}
             unit="°C"
             label={lang === 'tl' ? 'Heat Index' : 'Heat Index'}
             thresholds={[
-              { value: 33, label: 'Mag-ingat' },
-              { value: 42, label: 'Delikado' },
+              {
+                value: HEAT_CAUTION_MIN_C,
+                label: lang === 'tl' ? 'Mag-ingat' : 'Caution',
+              },
+              {
+                value: HEAT_DANGER_MIN_C,
+                label: lang === 'tl' ? 'Delikado' : 'Danger',
+              },
             ]}
             width={176}
             height={102}
@@ -503,7 +586,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             className="type-16 tabular-nums"
             style={{ color: 'var(--adlaw-ink-muted)' }}
           >
-            OK &lt;32°C · Mag-ingat 33–41°C · Delikado ≥42°C
+            OK &lt;{HEAT_CAUTION_MIN_C}°C ·{' '}
+            {lang === 'tl' ? 'Mag-ingat' : 'Caution'} {HEAT_CAUTION_MIN_C}–
+            {HEAT_DANGER_MIN_C - 1}°C ·{' '}
+            {lang === 'tl' ? 'Delikado' : 'Danger'} ≥{HEAT_DANGER_MIN_C}°C
           </p>
         </div>
       </div>
@@ -723,30 +809,30 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       <div className="grid grid-cols-3 gap-2">
         <SparkRing
-          value={activeCity.uvIndex}
+          value={liveUvIndex}
           max={11}
           label="UV Index"
-          displayValue={`${activeCity.uvIndex}`}
+          displayValue={`${liveUvIndex}`}
         />
         <SparkRing
-          value={activeCity.humidity}
+          value={liveHumidity}
           max={100}
           label={lang === 'tl' ? 'Humidity' : 'Humidity'}
-          displayValue={`${activeCity.humidity}%`}
+          displayValue={`${liveHumidity}%`}
         />
         <SparkRing
-          value={activeCity.visibilityKm}
+          value={liveVisibilityKm}
           max={12}
           label="Visibility"
-          displayValue={`${activeCity.visibilityKm}km`}
+          displayValue={`${liveVisibilityKm}km`}
         />
       </div>
 
       <div className="pt-1 border-t" style={{ borderColor: 'var(--adlaw-border)' }}>
         <WindCompass
-          speedText={formatWind(activeCity.windKmh, units.wind)}
+          speedText={formatWind(liveWindKmh, units.wind)}
           directionLabel={`Presyon: ${formatPressure(
-            activeCity.pressureHpa,
+            livePressureHpa,
             units.pressure
           )}`}
         />
@@ -873,7 +959,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
-          <ForecastList />
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
@@ -884,7 +969,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <PayoCard index={2} tilt />
           {commuteCard}
           {hourlyStripCard}
-          <ForecastList />
           {klimaPreviewCard}
           {newsPreviewCard}
         </div>
