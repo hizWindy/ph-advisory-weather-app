@@ -1,4 +1,9 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { getForecast, getPayo } from '../api';
+// @ts-ignore
+import ForecastList from '../components/ForecastList';
+// @ts-ignore
+import PayoCard from '../components/PayoCard';
 import { motion } from 'framer-motion';
 import {
   ArrowTopRightOnSquareIcon,
@@ -17,12 +22,11 @@ import {
   DAY_ORDER,
   format12hTime,
   formatHourLabel,
-  formatShortDate,
+  formatPressure,
   formatTemp,
   formatWind,
   getCommuteAdvice,
   getConditionLabel,
-  getDailyPayoBlocks,
   getGreeting,
   getHeatDetailAdvice,
   getHeatSummary,
@@ -30,10 +34,107 @@ import {
   getHeatTierLabel,
   getHourlyRainAtTime,
 } from '../utils/weatherHelpers';
+import { buildNext24Hours, getManilaDay, getManilaHour } from '../utils/manilaTime';
 import { WeatherIcon } from '../components/WeatherIcon';
 import { HorizontalScrollStrip } from '../components/HorizontalScrollStrip';
+import { RevealCard } from '../components/RevealCard';
+import { GaugeChart, SparkRing, WindCompass } from '../components/Graphify';
+import {
+  SkeletonCard,
+  SkeletonDaily,
+  SkeletonGraphCard,
+  SkeletonHourly,
+} from '../components/Skeleton';
+import { OfflineTimeoutCard } from '../components/OfflineBanner';
+import { ErrorState } from '../components/ErrorState';
 
-export const DashboardView: React.FC = () => {
+interface DashboardViewProps {
+  desktopBento?: boolean;
+}
+
+interface HourlyForecastSlot {
+  hour?: number | string;
+  rainProb?: number;
+  rain_prob?: number;
+  precipProb?: number;
+}
+
+type HeatLevelBucket = 'ok' | 'caution' | 'danger';
+
+const HEAT_TIPS: Record<
+  HeatLevelBucket,
+  { tl: [string, string]; en: [string, string] }
+> = {
+  ok: {
+    tl: [
+      'Mag-hydrate pa rin nang regular lalo na kapag lumalabas at may errands.',
+      'Okay naman mag-outdoor activities ngayon, pero medyo mainit pa rin kapag tirik ang araw.',
+    ],
+    en: [
+      'Stay hydrated with regular sips of water during outdoor errands.',
+      'Normal outdoor activities are comfortable, though midday sun can still feel warm.',
+    ],
+  },
+  caution: {
+    tl: [
+      'Uminom ng tubig kahit hindi pa nauuhaw, at mag-rest sa lilim kapag kaya.',
+      'Magsuot ng presko at light-colored na damit, at iwasan muna ang matinding init sa tanghali.',
+    ],
+    en: [
+      'Drink water regularly even before feeling thirsty and rest in shaded areas.',
+      'Wear light, breathable clothing and limit strenuous activity under direct midday sun.',
+    ],
+  },
+  danger: {
+    tl: [
+      'Iwasan ang matagal na exposure sa labas at manatili sa malamig o maayos ang hangin na lugar.',
+      'Bantayan ang sarili at iba kung may signs ng heat exhaustion tulad ng hilo, sakit ng ulo, o sobrang pagpapawis.',
+    ],
+    en: [
+      'Avoid prolonged outdoor exposure and stay in cool, well-ventilated spaces.',
+      'Watch closely for heat exhaustion signs like dizziness, headache, or heavy sweating.',
+    ],
+  },
+};
+
+function resolveHeatBucket(tier: string): HeatLevelBucket {
+  const normalized = tier.trim().toLowerCase();
+  if (
+    normalized.includes('danger') ||
+    normalized.includes('delikado') ||
+    normalized === 'high'
+  ) {
+    return 'danger';
+  }
+  if (
+    normalized.includes('caution') ||
+    normalized.includes('mag-ingat') ||
+    normalized === 'moderate'
+  ) {
+    return 'caution';
+  }
+  return 'ok';
+}
+
+function parseTimeToMinutes(timeStr: string | undefined): number | null {
+  if (!timeStr || !timeStr.includes(':')) return null;
+  const [hours, minutes] = timeStr.split(':').map(Number);
+  if (
+    Number.isNaN(hours) ||
+    Number.isNaN(minutes) ||
+    hours < 0 ||
+    hours > 23 ||
+    minutes < 0 ||
+    minutes > 59
+  ) {
+    return null;
+  }
+  return hours * 60 + minutes;
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  desktopBento = false,
+}) => {
   const {
     activeCity,
     preferences,
@@ -43,75 +144,685 @@ export const DashboardView: React.FC = () => {
     dismissedAlerts,
     dismissAlert,
     setActiveTab,
+    newsItems,
+    setNewsArticleModal,
+    isLoading,
+    offlineTimedOut,
+    openLastSavedData,
+    dataError,
   } = useAdlaw();
-
-  const [heatExpanded, setHeatExpanded] = useState(false);
-  const [payoExpanded, setPayoExpanded] = useState(false);
-  const [sevenDayExpanded, setSevenDayExpanded] = useState(false);
 
   const { language: lang, units, name } = preferences;
   const isNight = timeOfDay === 'night';
+
+  const [heatExpanded, setHeatExpanded] = useState(false);
+  const [forecastData, setForecastData] = useState<any>(null);
+  const [payoText, setPayoText] = useState('');
+  const [payoLoading, setPayoLoading] = useState(false);
+
+  const manilaDay = getManilaDay(now);
+  const manilaHour = getManilaHour(now);
+  const dayKey = DAY_ORDER[manilaDay];
+  const todayPlan = planner?.days?.[dayKey];
+
+  const leaveTime = todayPlan?.alisTime || '08:00';
+  const returnTime = todayPlan?.uwiTime || '17:00';
+
+  const timeValidationError = useMemo(() => {
+    const leaveMins = parseTimeToMinutes(leaveTime);
+    const returnMins = parseTimeToMinutes(returnTime);
+
+    if (leaveMins === null || returnMins === null) {
+      return lang === 'tl' ? 'Pumili ng wastong oras.' : 'Pick valid times.';
+    }
+    if (returnMins < leaveMins) {
+      return lang === 'tl'
+        ? 'Mas maaga ang oras ng uwi kaysa sa alis. Pumili ng mas huling oras.'
+        : 'Return time is earlier than leave time. Pick a later time today.';
+    }
+    return '';
+  }, [leaveTime, returnTime, lang]);
+
+  useEffect(() => {
+    if (!activeCity?.id) return;
+    let cancelled = false;
+
+    getForecast(activeCity.id)
+      .then((data) => {
+        if (!cancelled) setForecastData(data);
+      })
+      .catch(() => {
+        if (!cancelled) setForecastData(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id]);
+
+  useEffect(() => {
+    if (timeValidationError || !activeCity?.id) {
+      setPayoText('');
+      setPayoLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPayoLoading(true);
+
+    getPayo({ city: activeCity.id, leave: leaveTime, return: returnTime, lang })
+      .then((res: any) => {
+        if (!cancelled) {
+          setPayoText(
+            typeof res?.payo === 'string'
+              ? res.payo
+              : typeof res?.message === 'string'
+                ? res.message
+                : ''
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPayoText('');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPayoLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCity?.id, leaveTime, returnTime, lang, timeValidationError]);
+
+  const getRainProbAtTime = useCallback(
+    (timeStr: string, fallback: number): number => {
+      const hourly: HourlyForecastSlot[] | null = Array.isArray(forecastData)
+        ? forecastData
+        : Array.isArray(forecastData?.hourly)
+          ? forecastData.hourly
+          : null;
+
+      if (!hourly?.length || !timeStr.includes(':')) return fallback;
+
+      const targetHour = Number(timeStr.split(':')[0]);
+      if (Number.isNaN(targetHour)) return fallback;
+
+      const slot =
+        hourly.find((s) => Number(s.hour) === targetHour) ||
+        hourly.reduce((best, current) => {
+          if (!best) return current;
+          const bestDiff = Math.abs(Number(best.hour) - targetHour);
+          const currentDiff = Math.abs(Number(current.hour) - targetHour);
+          return currentDiff < bestDiff ? current : best;
+        }, null as HourlyForecastSlot | null);
+
+      const prob = slot?.rainProb ?? slot?.rain_prob ?? slot?.precipProb;
+      return typeof prob === 'number' ? prob : fallback;
+    },
+    [forecastData]
+  );
+
+  if (offlineTimedOut) {
+    return (
+      <OfflineTimeoutCard lang={lang} onOpenLastSaved={openLastSavedData} />
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className={desktopBento ? 'grid grid-cols-2 gap-4' : 'space-y-4'}>
+        <SkeletonCard />
+        <SkeletonGraphCard />
+        <SkeletonCard />
+        <SkeletonCard />
+        <div className={desktopBento ? 'col-span-2' : ''}>
+          <SkeletonHourly />
+        </div>
+        {!desktopBento && <SkeletonDaily count={4} />}
+      </div>
+    );
+  }
 
   const alert = activeCity.alert;
   const showBanner =
     Boolean(alert?.active) && !dismissedAlerts.includes(alert!.id);
 
   const heatTier = getHeatTier(activeCity.feelsLikeC);
+  const heatBucket = resolveHeatBucket(heatTier);
+  const activeHeatTips = HEAT_TIPS[heatBucket][lang];
   const heatSummary = getHeatSummary(activeCity, units, lang);
   const heatDetails = getHeatDetailAdvice(activeCity, units, lang);
-  const payoBlocks = getDailyPayoBlocks(activeCity, units, lang, timeOfDay);
-  const visiblePayoBlocks = payoExpanded
-    ? payoBlocks
-    : [payoBlocks.find((p) => p.isCurrent) || payoBlocks[0]];
 
-  // Today's commute rain checker
-  const jsDay = now.getDay(); // 0=Sun..6=Sat
-  const dayKey = DAY_ORDER[(jsDay + 6) % 7];
-  const todayPlan = planner.days[dayKey];
-  const alisForecast = getHourlyRainAtTime(activeCity, todayPlan.alisTime);
-  const uwiForecast = getHourlyRainAtTime(activeCity, todayPlan.uwiTime);
+  const alisForecast = getHourlyRainAtTime(activeCity, leaveTime);
+  const uwiForecast = getHourlyRainAtTime(activeCity, returnTime);
 
-  // 24-hour strip starting from current hour
-  const currentHour = now.getHours();
-  const next24Hours = Array.from({ length: 24 }, (_, idx) => {
-    const h = (currentHour + idx) % 24;
-    const item =
-      activeCity.hourly.find((x) => x.hour === h) || activeCity.hourly[0];
-    return { ...item, isNow: idx === 0 };
-  });
+  const alisRainProb = getRainProbAtTime(
+    leaveTime,
+    alisForecast?.rainProb ?? activeCity.rainProb
+  );
+  const uwiRainProb = getRainProbAtTime(
+    returnTime,
+    uwiForecast?.rainProb ?? activeCity.rainProb
+  );
 
-  // 7-day outlook (today + next 6 days)
-  const sevenDays = activeCity.daily.filter((d) => d.dayOffset >= 0).slice(0, 7);
-  const visibleDays = sevenDayExpanded ? sevenDays : sevenDays.slice(0, 3);
+  const peakRainProb = Math.max(alisRainProb, uwiRainProb);
+  const isReturnHigherRisk = uwiRainProb >= alisRainProb;
+  const referenceTime = isReturnHigherRisk ? returnTime : leaveTime;
+  const fallbackCommuteAdvice = getCommuteAdvice(
+    peakRainProb,
+    referenceTime,
+    planner?.destinationCity || activeCity.name,
+    lang,
+    isReturnHigherRisk
+  );
+
+  const next24Hours = buildNext24Hours(activeCity, lang, now);
+  const topNews = newsItems[0];
+
+  const heroCard = (
+    <RevealCard index={0} tilt className="adlaw-card space-y-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p
+            className="type-16 font-medium truncate"
+            style={{ color: 'var(--adlaw-ink-muted)' }}
+          >
+            {getGreeting(timeOfDay, lang, name)}
+          </p>
+          <h1
+            className="type-25 font-bold mt-1 truncate"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {activeCity.name}
+          </h1>
+          <div
+            className="flex items-center gap-1 mt-1 type-16"
+            style={{ color: 'var(--adlaw-ink-muted)' }}
+          >
+            <MapPinIcon className="w-4 h-4 shrink-0" />
+            <span className="truncate">{activeCity.province}</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('cities')}
+          className="adlaw-btn-ghost -mt-2 -mr-2 shrink-0"
+        >
+          {lang === 'tl' ? 'Palitan' : 'Change'}
+        </button>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex items-center gap-3">
+          <div
+            className="w-14 h-14 rounded-full flex items-center justify-center shrink-0"
+            style={{
+              backgroundColor: 'var(--adlaw-cta)',
+              color: 'var(--adlaw-ink-on-cta)',
+            }}
+          >
+            <WeatherIcon
+              condition={activeCity.condition}
+              isNight={isNight}
+              size={28}
+            />
+          </div>
+          <span
+            className="type-39 font-bold tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {formatTemp(activeCity.tempC, units.temp)}
+          </span>
+        </div>
+
+        <div className="text-right min-w-0">
+          <div
+            className="type-20 font-bold"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {getConditionLabel(activeCity.condition, lang)}
+          </div>
+          <div
+            className="type-16 tabular-nums"
+            style={{ color: 'var(--adlaw-ink-muted)' }}
+          >
+            {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
+            {formatTemp(activeCity.feelsLikeC, units.temp)}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <div className="adlaw-tile">
+          <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+            {lang === 'tl' ? 'Taas/Baba' : 'High/Low'}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums mt-1"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {formatTemp(activeCity.highC, units.temp)}/
+            {formatTemp(activeCity.lowC, units.temp)}
+          </div>
+        </div>
+        <div className="adlaw-tile">
+          <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+            {lang === 'tl' ? 'Ulan' : 'Rain'}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums mt-1"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {activeCity.rainProb}%
+          </div>
+        </div>
+        <div className="adlaw-tile">
+          <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+            {lang === 'tl' ? 'Hangin' : 'Wind'}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums mt-1"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {formatWind(activeCity.windKmh, units.wind)}
+          </div>
+        </div>
+      </div>
+    </RevealCard>
+  );
+
+  const heatCard = (
+    <RevealCard index={1} tilt className="adlaw-card space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <FireIcon
+            className="w-6 h-6 shrink-0"
+            style={{ color: 'var(--adlaw-ink)' }}
+          />
+          <h2
+            className="type-20 font-bold truncate"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {lang === 'tl' ? 'Init at alinsangan' : 'Heat and humidity'}
+          </h2>
+        </div>
+
+        <span
+          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[8px] border type-16 font-bold shrink-0"
+          style={{
+            backgroundColor:
+              heatTier === 'ok' ? 'var(--adlaw-tile)' : 'var(--adlaw-cta)',
+            borderColor:
+              heatTier === 'ok'
+                ? 'var(--adlaw-border-strong)'
+                : 'var(--adlaw-cta)',
+            color:
+              heatTier === 'ok'
+                ? 'var(--adlaw-ink)'
+                : 'var(--adlaw-ink-on-cta)',
+          }}
+        >
+          {heatTier === 'ok' ? (
+            <CheckIcon className="w-4 h-4 shrink-0" />
+          ) : (
+            <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
+          )}
+          <span>{getHeatTierLabel(heatTier, lang)}</span>
+        </span>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-center gap-4">
+        <div className="w-full sm:w-44 shrink-0">
+          <GaugeChart
+            value={activeCity.feelsLikeC}
+            min={20}
+            max={50}
+            unit="°C"
+            label={lang === 'tl' ? 'Heat Index' : 'Heat Index'}
+            thresholds={[
+              { value: 33, label: 'Mag-ingat' },
+              { value: 42, label: 'Delikado' },
+            ]}
+            width={176}
+            height={102}
+          />
+        </div>
+        <div className="flex-1 space-y-2 min-w-0">
+          <p
+            className="type-16 tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {heatSummary}
+          </p>
+          <p
+            className="type-16 tabular-nums"
+            style={{ color: 'var(--adlaw-ink-muted)' }}
+          >
+            OK &lt;32°C · Mag-ingat 33–41°C · Delikado ≥42°C
+          </p>
+        </div>
+      </div>
+
+      <div className="adlaw-tile p-4 space-y-2">
+        <ul
+          className="list-disc pl-5 space-y-1 type-16"
+          style={{ color: 'var(--adlaw-ink)' }}
+        >
+          <li>{activeHeatTips[0]}</li>
+          <li>{activeHeatTips[1]}</li>
+        </ul>
+        <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+          Estimate only. Check PAGASA for heat warnings.
+        </p>
+      </div>
+
+      {heatExpanded && (
+        <div className="adlaw-tile p-4 space-y-2">
+          {heatDetails.map((line, i) => (
+            <p key={i} className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setHeatExpanded((v) => !v)}
+        className="adlaw-btn-ghost -ml-2"
+        aria-expanded={heatExpanded}
+      >
+        <span>
+          {heatExpanded
+            ? lang === 'tl'
+              ? 'Itago ang detalye'
+              : 'Hide details'
+            : lang === 'tl'
+            ? 'Ipakita ang detalye'
+            : 'Show details'}
+        </span>
+        {heatExpanded ? (
+          <ChevronUpIcon className="w-5 h-5" />
+        ) : (
+          <ChevronDownIcon className="w-5 h-5" />
+        )}
+      </button>
+    </RevealCard>
+  );
+
+  const commuteCard = (
+    <RevealCard index={3} tilt className="adlaw-card space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <ClockIcon
+            className="w-6 h-6 shrink-0"
+            style={{ color: 'var(--adlaw-ink)' }}
+          />
+          <h2
+            className="type-20 font-bold truncate"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {lang === 'tl' ? 'Alis at Uwi' : 'Commute Rain Check'}
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('planner')}
+          className="adlaw-btn-ghost -mr-2 shrink-0"
+        >
+          {lang === 'tl' ? 'Ayusin' : 'Edit'}
+        </button>
+      </div>
+
+      <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+        {planner?.originCity} → {planner?.destinationCity}
+      </p>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="adlaw-tile p-3 space-y-1">
+          <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+            {lang === 'tl' ? 'Oras ng Alis' : 'Departure'}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {format12hTime(leaveTime)}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisRainProb}%
+          </div>
+        </div>
+
+        <div className="adlaw-tile p-3 space-y-1">
+          <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+            {lang === 'tl' ? 'Oras ng Uwi' : 'Return'}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {format12hTime(returnTime)}
+          </div>
+          <div
+            className="type-16 font-bold tabular-nums"
+            style={{ color: 'var(--adlaw-ink)' }}
+          >
+            {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiRainProb}%
+          </div>
+        </div>
+      </div>
+
+      {timeValidationError ? (
+        <p role="status" className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+          {timeValidationError}
+        </p>
+      ) : (
+        <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
+          {payoLoading
+            ? lang === 'tl'
+              ? 'Kinukuha ang payo...'
+              : 'Checking advice...'
+            : payoText || fallbackCommuteAdvice}
+        </p>
+      )}
+    </RevealCard>
+  );
+
+  const hourlyStripCard = (
+    <RevealCard
+      index={4}
+      className={`adlaw-card space-y-4 ${desktopBento ? 'col-span-2' : ''}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          className="type-20 font-bold"
+          style={{ color: 'var(--adlaw-ink)' }}
+        >
+          {lang === 'tl' ? 'Susunod na 24 oras' : 'Next 24 hours'}
+        </h2>
+        <span
+          className="type-16 tabular-nums"
+          style={{ color: 'var(--adlaw-ink-muted)' }}
+        >
+          Asia/Manila (UTC+8)
+        </span>
+      </div>
+      <HorizontalScrollStrip
+        ariaLabel={lang === 'tl' ? 'Susunod na 24 oras' : 'Next 24 hours'}
+        alignSelector='[data-now="true"]'
+        alignDependency={`${activeCity.id}-${manilaHour}`}
+        className="gap-2 pb-1"
+      >
+        {next24Hours.map((h, idx) => (
+          <div
+            key={`${h.hour}-${idx}`}
+            data-now={h.isNow ? 'true' : 'false'}
+            className="shrink-0 whitespace-nowrap w-[82px] rounded-[8px] p-2.5 flex flex-col items-center gap-1 border"
+            style={{
+              backgroundColor: h.isNow
+                ? 'var(--adlaw-cta)'
+                : 'var(--adlaw-tile)',
+              borderColor: h.isNow
+                ? 'var(--adlaw-cta)'
+                : 'var(--adlaw-border)',
+              color: h.isNow
+                ? 'var(--adlaw-ink-on-cta)'
+                : 'var(--adlaw-ink)',
+            }}
+          >
+            <span className="type-16 tabular-nums font-bold">
+              {formatHourLabel(h.hour, lang, h.isNow)}
+            </span>
+            <WeatherIcon
+              condition={h.condition}
+              isNight={h.hour >= 18 || h.hour < 6}
+              size={22}
+            />
+            <span className="type-16 font-bold tabular-nums">
+              {formatTemp(h.tempC, units.temp)}
+            </span>
+            <span
+              className="type-16 tabular-nums"
+              style={{
+                color: h.isNow
+                  ? 'var(--adlaw-ink-on-cta)'
+                  : 'var(--adlaw-ink-muted)',
+              }}
+            >
+              {h.rainProb}%
+            </span>
+          </div>
+        ))}
+      </HorizontalScrollStrip>
+    </RevealCard>
+  );
+
+  const klimaPreviewCard = (
+    <RevealCard index={5} tilt className="adlaw-card space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="type-20 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
+          {lang === 'tl' ? 'Klima at Mga Index' : 'Klima & Indices'}
+        </h2>
+        <button
+          type="button"
+          onClick={() => setActiveTab('klima')}
+          className="adlaw-btn-ghost -mr-2"
+        >
+          {lang === 'tl' ? 'Buksan' : 'Open'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <SparkRing
+          value={activeCity.uvIndex}
+          max={11}
+          label="UV Index"
+          displayValue={`${activeCity.uvIndex}`}
+        />
+        <SparkRing
+          value={activeCity.humidity}
+          max={100}
+          label={lang === 'tl' ? 'Humidity' : 'Humidity'}
+          displayValue={`${activeCity.humidity}%`}
+        />
+        <SparkRing
+          value={activeCity.visibilityKm}
+          max={12}
+          label="Visibility"
+          displayValue={`${activeCity.visibilityKm}km`}
+        />
+      </div>
+
+      <div className="pt-1 border-t" style={{ borderColor: 'var(--adlaw-border)' }}>
+        <WindCompass
+          speedText={formatWind(activeCity.windKmh, units.wind)}
+          directionLabel={`Presyon: ${formatPressure(
+            activeCity.pressureHpa,
+            units.pressure
+          )}`}
+        />
+      </div>
+    </RevealCard>
+  );
+
+  const newsPreviewCard = topNews && (
+    <RevealCard index={6} tilt className="adlaw-card space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="type-20 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
+          {lang === 'tl' ? 'Mabilisang Balita' : 'Weather Brief'}
+        </h2>
+        <button
+          type="button"
+          onClick={() => setActiveTab('news')}
+          className="adlaw-btn-ghost -mr-2"
+        >
+          {lang === 'tl' ? 'Lahat' : 'All'}
+        </button>
+      </div>
+
+      <div className="adlaw-tile p-4 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="px-2.5 py-0.5 rounded-[4px] type-16 font-bold"
+            style={{
+              backgroundColor: 'var(--adlaw-cta)',
+              color: 'var(--adlaw-ink-on-cta)',
+            }}
+          >
+            {topNews.source}
+          </span>
+          <span
+            className="type-16 tabular-nums"
+            style={{ color: 'var(--adlaw-ink-muted)' }}
+          >
+            {topNews.timeLabel}
+          </span>
+        </div>
+        <p className="type-16 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
+          {lang === 'tl' ? topNews.titleTl : topNews.titleEn}
+        </p>
+        <p className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+          {lang === 'tl' ? topNews.summaryTl : topNews.summaryEn}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setNewsArticleModal(topNews)}
+        className="adlaw-btn-primary w-full"
+      >
+        {lang === 'tl' ? 'Basahin ang buong ulat' : 'Read full report'}
+      </button>
+    </RevealCard>
+  );
 
   return (
-    <div className="space-y-4">
-      {/* Dismissible Severe Weather / TCWS Banner (only when active) */}
+    <div className={desktopBento ? 'space-y-4' : 'space-y-4'}>
+      {dataError && <ErrorState message={dataError} />}
+
       {showBanner && alert && (
         <motion.section
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-[32px] p-6 border"
+          className="rounded-[12px] p-6 border"
           style={{
-            backgroundColor: preferences.darkMode
-              ? 'var(--adlaw-tile)'
-              : 'var(--adlaw-cta)',
-            borderColor: preferences.darkMode
-              ? 'var(--adlaw-cta)'
-              : 'var(--adlaw-border-strong)',
-            color: 'var(--adlaw-ink)',
+            backgroundColor: 'var(--adlaw-cta)',
+            borderColor: 'var(--adlaw-cta)',
+            color: 'var(--adlaw-ink-on-cta)',
           }}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-3">
-              <ExclamationTriangleSolid
-                className="w-6 h-6 shrink-0 mt-1"
-                style={{
-                  color: preferences.darkMode
-                    ? 'var(--adlaw-cta)'
-                    : 'var(--adlaw-ink)',
-                }}
-              />
+              <ExclamationTriangleSolid className="w-6 h-6 shrink-0 mt-1" />
               <div>
                 <h2 className="type-20 font-bold">
                   {alert.tcws
@@ -124,7 +835,7 @@ export const DashboardView: React.FC = () => {
                 </h2>
                 <p className="type-16 mt-2">
                   {lang === 'tl'
-                    ? `${alert.rainProb}% ang tsansa ng ulan sa ${activeCity.name} mula ${alert.startTime} hanggang ${alert.endTime}. Mag-ingat sa baha at landslide.`
+                    ? `${alert.rainProb}% ang chance ng ulan sa ${activeCity.name} mula ${alert.startTime} hanggang ${alert.endTime}. Mag-ingat sa baha at landslide.`
                     : `${alert.rainProb}% chance of rain in ${activeCity.name} from ${alert.startTime} to ${alert.endTime}. Watch out for flooding and landslides.`}
                 </p>
                 <a
@@ -132,7 +843,7 @@ export const DashboardView: React.FC = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="adlaw-focus inline-flex items-center gap-2 type-16 font-bold underline underline-offset-4 mt-4 min-h-[44px]"
-                  style={{ color: 'var(--adlaw-ink)' }}
+                  style={{ color: 'var(--adlaw-ink-on-cta)' }}
                 >
                   <span>
                     {lang === 'tl'
@@ -147,7 +858,7 @@ export const DashboardView: React.FC = () => {
               type="button"
               onClick={() => dismissAlert(alert.id)}
               aria-label={lang === 'tl' ? 'Isara ang abiso' : 'Dismiss alert'}
-              className="adlaw-focus min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-full cursor-pointer shrink-0"
+              className="adlaw-focus min-w-[44px] min-h-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-[8px] cursor-pointer shrink-0"
             >
               <XMarkIcon className="w-6 h-6" />
             </button>
@@ -155,541 +866,29 @@ export const DashboardView: React.FC = () => {
         </motion.section>
       )}
 
-      {/* Hero Weather Card */}
-      <section className="adlaw-card space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p
-              className="type-16 font-medium"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {getGreeting(timeOfDay, lang, name)}
-            </p>
-            <h1
-              className="type-25 font-bold mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {activeCity.name}
-            </h1>
-            <div
-              className="flex items-center gap-1 mt-1 type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              <MapPinIcon className="w-4 h-4 shrink-0" />
-              <span>{activeCity.province}</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('cities')}
-            className="adlaw-btn-ghost -mt-2 -mr-2 shrink-0"
-          >
-            {lang === 'tl' ? 'Palitan' : 'Change'}
-          </button>
+      {desktopBento ? (
+        <div className="grid grid-cols-2 gap-4 items-start">
+          {heroCard}
+          {heatCard}
+          <PayoCard index={2} tilt />
+          {commuteCard}
+          {hourlyStripCard}
+          <ForecastList />
+          {klimaPreviewCard}
+          {newsPreviewCard}
         </div>
-
-        {/* Weather Icon + 39px Temp + Condition */}
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-14 h-14 rounded-full flex items-center justify-center border shrink-0"
-              style={{
-                backgroundColor: 'var(--adlaw-cta)',
-                borderColor: 'var(--adlaw-ink)',
-                color: 'var(--adlaw-ink-on-cta)',
-              }}
-            >
-              <WeatherIcon
-                condition={activeCity.condition}
-                isNight={isNight}
-                size={28}
-              />
-            </div>
-            <span
-              className="type-39 font-bold tabular-nums"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {formatTemp(activeCity.tempC, units.temp)}
-            </span>
-          </div>
-
-          <div className="text-right min-w-0">
-            <div
-              className="type-20 font-bold"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {getConditionLabel(activeCity.condition, lang)}
-            </div>
-            <div
-              className="type-16 tabular-nums"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Ramdam' : 'Feels like'}{' '}
-              {formatTemp(activeCity.feelsLikeC, units.temp)}
-            </div>
-          </div>
+      ) : (
+        <div className="space-y-4">
+          {heroCard}
+          {heatCard}
+          <PayoCard index={2} tilt />
+          {commuteCard}
+          {hourlyStripCard}
+          <ForecastList />
+          {klimaPreviewCard}
+          {newsPreviewCard}
         </div>
-
-        {/* 3 Metric Tiles */}
-        <div className="grid grid-cols-3 gap-2">
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Taas/Baba' : 'High/Low'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {formatTemp(activeCity.highC, units.temp)}/
-              {formatTemp(activeCity.lowC, units.temp)}
-            </div>
-          </div>
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {activeCity.rainProb}%
-            </div>
-          </div>
-          <div className="adlaw-tile">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Hangin' : 'Wind'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums mt-1"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {formatWind(activeCity.windKmh, units.wind)}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Heat & Humidity Check Card */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <FireIcon
-              className="w-6 h-6 shrink-0"
-              style={{ color: 'var(--adlaw-ink)' }}
-            />
-            <h2
-              className="type-20 font-bold"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {lang === 'tl' ? 'Init at alinsangan' : 'Heat and humidity'}
-            </h2>
-          </div>
-
-          <span
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border type-16 font-bold shrink-0"
-            style={{
-              backgroundColor:
-                heatTier === 'ok' ? 'var(--adlaw-tile)' : 'var(--adlaw-cta)',
-              borderColor:
-                heatTier === 'ok'
-                  ? 'var(--adlaw-border-strong)'
-                  : 'var(--adlaw-ink)',
-              color:
-                heatTier === 'ok'
-                  ? 'var(--adlaw-ink)'
-                  : 'var(--adlaw-ink-on-cta)',
-            }}
-          >
-            {heatTier === 'ok' ? (
-              <CheckIcon className="w-4 h-4 shrink-0" />
-            ) : (
-              <ExclamationTriangleIcon className="w-4 h-4 shrink-0" />
-            )}
-            <span>{getHeatTierLabel(heatTier, lang)}</span>
-          </span>
-        </div>
-
-        <p
-          className="type-16 tabular-nums"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
-          {heatSummary}
-        </p>
-
-        {heatExpanded && (
-          <div
-            className="adlaw-tile p-4 space-y-2"
-            style={{ backgroundColor: 'var(--adlaw-tile)' }}
-          >
-            {heatDetails.map((line, i) => (
-              <p
-                key={i}
-                className="type-16"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {line}
-              </p>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setHeatExpanded((v) => !v)}
-          className="adlaw-btn-ghost -ml-3"
-          aria-expanded={heatExpanded}
-        >
-          <span>
-            {heatExpanded
-              ? lang === 'tl'
-                ? 'Itago ang detalye'
-                : 'Hide details'
-              : lang === 'tl'
-              ? 'Ipakita ang detalye'
-              : 'Show details'}
-          </span>
-          {heatExpanded ? (
-            <ChevronUpIcon className="w-5 h-5" />
-          ) : (
-            <ChevronDownIcon className="w-5 h-5" />
-          )}
-        </button>
-      </motion.section>
-
-      {/* Payo ngayong araw Card */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h2
-            className="type-20 font-bold"
-            style={{ color: 'var(--adlaw-ink)' }}
-          >
-            {lang === 'tl' ? 'Payo ngayong araw' : "Today's advice"}
-          </h2>
-          <span
-            className="type-16 tabular-nums shrink-0"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {formatShortDate(now, lang)}
-          </span>
-        </div>
-
-        <div className="space-y-3">
-          {visiblePayoBlocks.map((block) => (
-            <div
-              key={block.id}
-              className="adlaw-tile p-4 space-y-2 border"
-              style={{
-                backgroundColor: 'var(--adlaw-tile)',
-                borderColor: block.isCurrent
-                  ? 'var(--adlaw-border-strong)'
-                  : 'transparent',
-              }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <WeatherIcon
-                    condition={activeCity.condition}
-                    isNight={block.id === 'night'}
-                    size={20}
-                  />
-                  <span
-                    className="type-16 font-bold tabular-nums"
-                    style={{ color: 'var(--adlaw-ink)' }}
-                  >
-                    {block.label}
-                  </span>
-                </div>
-                {block.isCurrent && (
-                  <span
-                    className="px-2 py-0.5 rounded-lg type-16 font-bold border"
-                    style={{
-                      backgroundColor: 'var(--adlaw-cta)',
-                      borderColor: 'var(--adlaw-ink)',
-                      color: 'var(--adlaw-ink-on-cta)',
-                    }}
-                  >
-                    {lang === 'tl' ? 'Ngayon' : 'Now'}
-                  </span>
-                )}
-              </div>
-              <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-                {block.text}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setPayoExpanded((v) => !v)}
-          className="adlaw-btn-ghost -ml-3"
-          aria-expanded={payoExpanded}
-        >
-          <span>
-            {payoExpanded
-              ? lang === 'tl'
-                ? 'Mas kaunting payo'
-                : 'Show less advice'
-              : lang === 'tl'
-              ? 'Buong payo sa araw'
-              : 'Full daily advice'}
-          </span>
-          {payoExpanded ? (
-            <ChevronUpIcon className="w-5 h-5" />
-          ) : (
-            <ChevronDownIcon className="w-5 h-5" />
-          )}
-        </button>
-      </motion.section>
-
-      {/* Oras ng Alis / Oras ng Uwi Commute Rain Checker */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <ClockIcon
-              className="w-6 h-6 shrink-0"
-              style={{ color: 'var(--adlaw-ink)' }}
-            />
-            <h2
-              className="type-20 font-bold"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {lang === 'tl' ? 'Alis at Uwi' : 'Commute Rain Check'}
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('planner')}
-            className="adlaw-btn-ghost -mr-2"
-          >
-            {lang === 'tl' ? 'Ayusin' : 'Edit'}
-          </button>
-        </div>
-
-        <p
-          className="type-16"
-          style={{ color: 'var(--adlaw-ink-muted)' }}
-        >
-          {planner.originCity} → {planner.destinationCity}
-        </p>
-
-        <div className="grid grid-cols-2 gap-2">
-          <div className="adlaw-tile p-3 space-y-1">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Oras ng Alis' : 'Departure'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {format12hTime(todayPlan.alisTime)}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}: {alisForecast.rainProb}%
-            </div>
-          </div>
-
-          <div className="adlaw-tile p-3 space-y-1">
-            <div
-              className="type-16"
-              style={{ color: 'var(--adlaw-ink-muted)' }}
-            >
-              {lang === 'tl' ? 'Oras ng Uwi' : 'Return'}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {format12hTime(todayPlan.uwiTime)}
-            </div>
-            <div
-              className="type-16 font-bold tabular-nums"
-              style={{ color: 'var(--adlaw-ink)' }}
-            >
-              {lang === 'tl' ? 'Ulan' : 'Rain'}: {uwiForecast.rainProb}%
-            </div>
-          </div>
-        </div>
-
-        <p className="type-16" style={{ color: 'var(--adlaw-ink)' }}>
-          {getCommuteAdvice(
-            Math.max(alisForecast.rainProb, uwiForecast.rainProb),
-            uwiForecast.rainProb >= alisForecast.rainProb
-              ? todayPlan.uwiTime
-              : todayPlan.alisTime,
-            planner.destinationCity,
-            lang,
-            uwiForecast.rainProb >= alisForecast.rainProb
-          )}
-        </p>
-      </motion.section>
-
-      {/* Horizontal 24-Hour Forecast Strip */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <h2
-          className="type-20 font-bold"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
-          {lang === 'tl' ? 'Susunod na 24 oras' : 'Next 24 hours'}
-        </h2>
-        <HorizontalScrollStrip
-          ariaLabel={lang === 'tl' ? 'Susunod na 24 oras' : 'Next 24 hours'}
-          className="gap-2 pb-1"
-        >
-          {next24Hours.map((h, idx) => (
-            <div
-              key={`${h.hour}-${idx}`}
-              className="shrink-0 whitespace-nowrap w-[80px] rounded-xl p-2 flex flex-col items-center gap-1 border"
-              style={{
-                backgroundColor: h.isNow
-                  ? 'var(--adlaw-cta)'
-                  : 'var(--adlaw-tile)',
-                borderColor: h.isNow
-                  ? 'var(--adlaw-ink)'
-                  : 'var(--adlaw-border)',
-                color: h.isNow ? 'var(--adlaw-ink-on-cta)' : 'var(--adlaw-ink)',
-              }}
-            >
-              <span className="type-16 tabular-nums font-medium">
-                {formatHourLabel(h.hour, lang, h.isNow)}
-              </span>
-              <WeatherIcon
-                condition={h.condition}
-                isNight={h.hour >= 18 || h.hour < 6}
-                size={22}
-              />
-              <span className="type-16 font-bold tabular-nums">
-                {formatTemp(h.tempC, units.temp)}
-              </span>
-              <span
-                className="type-16 tabular-nums"
-                style={{
-                  color: h.isNow
-                    ? 'var(--adlaw-ink-on-cta)'
-                    : 'var(--adlaw-ink-muted)',
-                }}
-              >
-                {h.rainProb}%
-              </span>
-            </div>
-          ))}
-        </HorizontalScrollStrip>
-      </motion.section>
-
-      {/* Progressive-disclosure 7-Day Outlook */}
-      <motion.section
-        initial={{ opacity: 0, y: 12 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.15 }}
-        className="adlaw-card space-y-4"
-      >
-        <h2
-          className="type-20 font-bold"
-          style={{ color: 'var(--adlaw-ink)' }}
-        >
-          {lang === 'tl' ? '7-araw na tanaw' : '7-day outlook'}
-        </h2>
-        <div className="space-y-2">
-          {visibleDays.map((d, idx) => (
-            <div
-              key={d.dateLabelEn}
-              className="flex items-center justify-between gap-2 py-2 border-b last:border-b-0"
-              style={{ borderColor: 'var(--adlaw-border)' }}
-            >
-              <span
-                className="type-16 font-bold w-24 shrink-0"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {idx === 0
-                  ? lang === 'tl'
-                    ? 'Ngayon'
-                    : 'Today'
-                  : idx === 1
-                  ? lang === 'tl'
-                    ? 'Bukas'
-                    : 'Tomorrow'
-                  : lang === 'tl'
-                  ? d.dayShortTl
-                  : d.dayShortEn}
-              </span>
-              <div className="flex items-center gap-2 tabular-nums">
-                <WeatherIcon condition={d.condition} size={20} />
-                <span
-                  className="type-16"
-                  style={{ color: 'var(--adlaw-ink-muted)' }}
-                >
-                  {d.rainProb}%
-                </span>
-              </div>
-              <span
-                className="type-16 font-bold tabular-nums"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {formatTemp(d.lowC, units.temp)} /{' '}
-                {formatTemp(d.highC, units.temp)}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setSevenDayExpanded((v) => !v)}
-          className="adlaw-btn-ghost -ml-3"
-          aria-expanded={sevenDayExpanded}
-        >
-          <span>
-            {sevenDayExpanded
-              ? lang === 'tl'
-                ? 'Mas kaunting araw'
-                : 'Show fewer days'
-              : lang === 'tl'
-              ? 'Ipakita ang 7 araw'
-              : 'Show 7 days'}
-          </span>
-          {sevenDayExpanded ? (
-            <ChevronUpIcon className="w-5 h-5" />
-          ) : (
-            <ChevronDownIcon className="w-5 h-5" />
-          )}
-        </button>
-      </motion.section>
+      )}
     </div>
   );
 };

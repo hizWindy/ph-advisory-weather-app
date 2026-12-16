@@ -7,7 +7,7 @@ interface AdlawLogoProps {
 }
 
 /**
- * Custom 8-ray Filipino sun-compass weather dial matching the brand logo.
+ * Custom 8-ray Filipino sun-compass weather dial using strictly locked palette tokens.
  * Supports progressive vertical fill (0..1) for pull-to-refresh.
  */
 export const AdlawLogo: React.FC<AdlawLogoProps> = ({
@@ -36,7 +36,6 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
 
       {/* Base outline silhouette */}
       <g stroke="#0d192b" strokeWidth="1.6" strokeLinejoin="round">
-        {/* 8 faceted sun rays */}
         <polygon points="50,3 42,24 58,24" fill="none" />
         <polygon points="50,97 42,76 58,76" fill="none" />
         <polygon points="3,50 24,42 24,58" fill="none" />
@@ -50,42 +49,41 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
 
       {/* Progressive filled logo layer */}
       <g clipPath={`url(#adlaw-fill-${uid})`}>
-        {/* 8 two-tone sun rays */}
         <g stroke="#0d192b" strokeWidth="1.5" strokeLinejoin="round">
           {/* North */}
-          <polygon points="50,3 42,24 50,24" fill="#FEF0A4" />
-          <polygon points="50,3 50,24 58,24" fill="#f4f9dc" />
+          <polygon points="50,3 42,24 50,24" fill="#d8e96a" />
+          <polygon points="50,3 50,24 58,24" fill="#fff9e1" />
           {/* South */}
-          <polygon points="50,97 42,76 50,76" fill="#FEF0A4" />
-          <polygon points="50,97 50,76 58,76" fill="#f4f9dc" />
+          <polygon points="50,97 42,76 50,76" fill="#d8e96a" />
+          <polygon points="50,97 50,76 58,76" fill="#fff9e1" />
           {/* West */}
-          <polygon points="3,50 24,42 24,50" fill="#FEF0A4" />
-          <polygon points="3,50 24,50 24,58" fill="#f4f9dc" />
+          <polygon points="3,50 24,42 24,50" fill="#d8e96a" />
+          <polygon points="3,50 24,50 24,58" fill="#fff9e1" />
           {/* East */}
-          <polygon points="97,50 76,42 76,50" fill="#f4f9dc" />
-          <polygon points="97,50 76,50 76,58" fill="#FEF0A4" />
+          <polygon points="97,50 76,42 76,50" fill="#fff9e1" />
+          <polygon points="97,50 76,50 76,58" fill="#d8e96a" />
           {/* NW */}
-          <polygon points="16.8,16.8 28,36 32,32" fill="#FEF0A4" />
-          <polygon points="16.8,16.8 32,32 36,28" fill="#f4f9dc" />
+          <polygon points="16.8,16.8 28,36 32,32" fill="#d8e96a" />
+          <polygon points="16.8,16.8 32,32 36,28" fill="#fff9e1" />
           {/* NE */}
-          <polygon points="83.2,16.8 64,28 68,32" fill="#f4f9dc" />
-          <polygon points="83.2,16.8 68,32 72,36" fill="#FEF0A4" />
+          <polygon points="83.2,16.8 64,28 68,32" fill="#fff9e1" />
+          <polygon points="83.2,16.8 68,32 72,36" fill="#d8e96a" />
           {/* SE */}
-          <polygon points="83.2,83.2 72,64 68,68" fill="#FEF0A4" />
-          <polygon points="83.2,83.2 68,68 64,72" fill="#f4f9dc" />
+          <polygon points="83.2,83.2 72,64 68,68" fill="#d8e96a" />
+          <polygon points="83.2,83.2 68,68 64,72" fill="#fff9e1" />
           {/* SW */}
-          <polygon points="16.8,83.2 36,72 32,68" fill="#f4f9dc" />
-          <polygon points="16.8,83.2 32,68 28,64" fill="#FEF0A4" />
+          <polygon points="16.8,83.2 36,72 32,68" fill="#fff9e1" />
+          <polygon points="16.8,83.2 32,68 28,64" fill="#d8e96a" />
         </g>
 
-        {/* Outer ring (#CAE7DF) with golden bezel */}
+        {/* Outer ring (#CAE7DF) with locked bezel */}
         <circle
           cx="50"
           cy="50"
           r="28.5"
           fill="#CAE7DF"
-          stroke="#FEF0A4"
-          strokeWidth="2.5"
+          stroke="#672536"
+          strokeWidth="2"
         />
         <circle
           cx="50"
@@ -109,7 +107,7 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
           cx="50"
           cy="28"
           r="2.4"
-          fill="#FEF0A4"
+          fill="#d8e96a"
           stroke="#0d192b"
           strokeWidth="1"
         />
@@ -123,7 +121,7 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
         {/* Right: Rain cloud */}
         <path
           d="M68 48.5a2.4 2.4 0 0 1 4.6-.7 1.8 1.8 0 0 1 2.2 1.8 1.9 1.9 0 0 1-1.9 1.9h-4.5a1.8 1.8 0 0 1-.4-3z"
-          fill="#f4f9dc"
+          fill="#fff9e1"
           stroke="#0d192b"
           strokeWidth="1"
         />
@@ -136,7 +134,7 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
         {/* Bottom: Cloud */}
         <path
           d="M46.5 72a2.5 2.5 0 0 1 4.8-.8 2 2 0 0 1 2.4 2 2 2 0 0 1-2 2h-4.8a2 2 0 0 1-.4-3.2z"
-          fill="#f4f9dc"
+          fill="#fff9e1"
           stroke="#0d192b"
           strokeWidth="1"
         />
@@ -144,7 +142,7 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
         {/* Left: Thunderstorm cloud + bolt */}
         <path
           d="M25.5 48.5a2.3 2.3 0 0 1 4.5-.7 1.8 1.8 0 0 1 2.1 1.8 1.8 1.8 0 0 1-1.8 1.9h-4.4a1.8 1.8 0 0 1-.4-3z"
-          fill="#f4f9dc"
+          fill="#fff9e1"
           stroke="#0d192b"
           strokeWidth="1"
         />
@@ -163,14 +161,14 @@ export const AdlawLogo: React.FC<AdlawLogoProps> = ({
           cy="50"
           r="15.5"
           fill="#0d192b"
-          stroke="#FEF0A4"
+          stroke="#d8e96a"
           strokeWidth="1.2"
         />
 
         {/* Compass needle */}
-        <polygon points="50,36.5 47.4,50 50,50" fill="#FEF0A4" />
-        <polygon points="50,36.5 50,50 52.6,50" fill="#f4f9dc" />
-        <polygon points="50,63.5 47.4,50 50,50" fill="#f4f9dc" />
+        <polygon points="50,36.5 47.4,50 50,50" fill="#d8e96a" />
+        <polygon points="50,36.5 50,50 52.6,50" fill="#fff9e1" />
+        <polygon points="50,63.5 47.4,50 50,50" fill="#fff9e1" />
         <polygon points="50,63.5 50,50 52.6,50" fill="#CAE7DF" />
         <circle cx="50" cy="50" r="1.8" fill="#CAE7DF" stroke="#0d192b" strokeWidth="0.8" />
       </g>

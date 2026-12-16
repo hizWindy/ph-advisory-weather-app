@@ -4,13 +4,20 @@ import { HomeIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useAdlaw } from '../context/AdlawContext';
 import { CityWeather } from '../types/adlaw';
 import {
+  convertTemp,
   formatHourLabel,
+  formatPressure,
   formatTemp,
   formatWind,
   getConditionLabel,
 } from '../utils/weatherHelpers';
+import {
+  buildManila7Days,
+  buildNext24Hours,
+} from '../utils/manilaTime';
 import { WeatherIcon } from './WeatherIcon';
 import { HorizontalScrollStrip } from './HorizontalScrollStrip';
+import { GaugeChart, LineChart, SparkRing } from './Graphify';
 
 interface CityForecastModalProps {
   city: CityWeather;
@@ -35,14 +42,8 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
   const isHome = activeCity.id === city.id;
   const isNight = timeOfDay === 'night';
 
-  const currentHour = now.getHours();
-  const next12Hours = Array.from({ length: 12 }, (_, idx) => {
-    const h = (currentHour + idx) % 24;
-    const item = city.hourly.find((x) => x.hour === h) || city.hourly[0];
-    return { ...item, isNow: idx === 0 };
-  });
-
-  const sevenDays = city.daily.filter((d) => d.dayOffset >= 0).slice(0, 7);
+  const next12Hours = buildNext24Hours(city, lang, now).slice(0, 12);
+  const sevenDays = buildManila7Days(city, lang, now);
 
   const handleSetHome = () => {
     makeHomeCity(city.id);
@@ -55,9 +56,10 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="absolute inset-0 z-40 flex flex-col justify-end p-2 pt-8"
+      transition={{ duration: 0.18, ease: 'easeOut' }}
+      className="fixed lg:absolute inset-0 z-50 flex flex-col justify-end lg:justify-center lg:items-center p-3 lg:p-6"
       style={{
-        backgroundColor: 'color-mix(in oklch, #0d192b 45%, transparent)',
+        backgroundColor: 'color-mix(in oklch, #0d192b 48%, transparent)',
       }}
       onClick={onClose}
     >
@@ -66,16 +68,17 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
         aria-modal="true"
         aria-label={city.name}
         layoutId={layoutKey}
+        transition={{ duration: 0.22, ease: 'easeOut' }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-h-full rounded-[32px] border flex flex-col overflow-hidden"
+        className="w-full max-w-[680px] max-h-[88dvh] rounded-[12px] border flex flex-col overflow-hidden"
         style={{
-          backgroundColor: preferences.darkMode ? '#192e43' : '#f4f9dc',
+          backgroundColor: 'var(--adlaw-surface)',
           borderColor: 'var(--adlaw-border-strong)',
           boxShadow: '0 20px 48px color-mix(in oklch, #0d192b 35%, transparent)',
         }}
       >
-        {/* Modal Scrollable Body */}
-        <div className="scroll-y no-scrollbar p-6 space-y-4 flex-1">
+        {/* Scrollable Breakdown Body */}
+        <div className="scroll-y no-scrollbar p-6 space-y-4 flex-1 min-h-0">
           {/* Header */}
           <div className="flex items-start justify-between gap-4">
             <div>
@@ -83,7 +86,7 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
                 className="type-16 font-medium"
                 style={{ color: 'var(--adlaw-ink-muted)' }}
               >
-                {lang === 'tl' ? 'Forecast ng lungsod' : 'City forecast'}
+                {lang === 'tl' ? 'Buong Forecast Breakdown' : 'Full Forecast Breakdown'}
               </p>
               <h2
                 className="type-25 font-bold mt-1"
@@ -95,35 +98,34 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
                 className="type-16"
                 style={{ color: 'var(--adlaw-ink-muted)' }}
               >
-                {city.province}
+                {city.province} · {city.region}
               </p>
             </div>
             <button
               type="button"
               onClick={onClose}
               aria-label={lang === 'tl' ? 'Isara' : 'Close'}
-              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center cursor-pointer"
+              className="adlaw-focus min-w-[44px] min-h-[44px] rounded-[8px] flex items-center justify-center cursor-pointer"
               style={{ color: 'var(--adlaw-ink)' }}
             >
               <XMarkIcon className="w-6 h-6" />
             </button>
           </div>
 
-          {/* Current temp + condition */}
+          {/* Current Temp + Condition */}
           <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-3">
               <div
-                className="w-14 h-14 rounded-full flex items-center justify-center border shrink-0"
+                className="w-12 h-12 rounded-full flex items-center justify-center shrink-0"
                 style={{
                   backgroundColor: 'var(--adlaw-cta)',
-                  borderColor: 'var(--adlaw-ink)',
                   color: 'var(--adlaw-ink-on-cta)',
                 }}
               >
                 <WeatherIcon
                   condition={city.condition}
                   isNight={isNight}
-                  size={28}
+                  size={26}
                 />
               </div>
               <span
@@ -150,58 +152,111 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
             </div>
           </div>
 
-          {/* 3 metric tiles */}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Tabular Metric Tiles */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="adlaw-tile">
-              <div
-                className="type-16"
-                style={{ color: 'var(--adlaw-ink-muted)' }}
-              >
+              <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
                 {lang === 'tl' ? 'Taas/Baba' : 'High/Low'}
               </div>
-              <div
-                className="type-16 font-bold tabular-nums mt-1"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
-                {formatTemp(city.highC, units.temp)}/
-                {formatTemp(city.lowC, units.temp)}
+              <div className="type-16 font-bold tabular-nums mt-1" style={{ color: 'var(--adlaw-ink)' }}>
+                {formatTemp(city.highC, units.temp)}/{formatTemp(city.lowC, units.temp)}
               </div>
             </div>
             <div className="adlaw-tile">
-              <div
-                className="type-16"
-                style={{ color: 'var(--adlaw-ink-muted)' }}
-              >
+              <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
                 {lang === 'tl' ? 'Ulan' : 'Rain'}
               </div>
-              <div
-                className="type-16 font-bold tabular-nums mt-1"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
+              <div className="type-16 font-bold tabular-nums mt-1" style={{ color: 'var(--adlaw-ink)' }}>
                 {city.rainProb}%
               </div>
             </div>
             <div className="adlaw-tile">
-              <div
-                className="type-16"
-                style={{ color: 'var(--adlaw-ink-muted)' }}
-              >
+              <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
                 {lang === 'tl' ? 'Hangin' : 'Wind'}
               </div>
-              <div
-                className="type-16 font-bold tabular-nums mt-1"
-                style={{ color: 'var(--adlaw-ink)' }}
-              >
+              <div className="type-16 font-bold tabular-nums mt-1" style={{ color: 'var(--adlaw-ink)' }}>
                 {formatWind(city.windKmh, units.wind)}
+              </div>
+            </div>
+            <div className="adlaw-tile">
+              <div className="type-16" style={{ color: 'var(--adlaw-ink-muted)' }}>
+                {lang === 'tl' ? 'Presyon' : 'Pressure'}
+              </div>
+              <div className="type-16 font-bold tabular-nums mt-1" style={{ color: 'var(--adlaw-ink)' }}>
+                {formatPressure(city.pressureHpa, units.pressure)}
               </div>
             </div>
           </div>
 
-          {/* Susunod na 12 oras */}
+          {/* Alive Graphify Gauges: UV & Humidity + Rain Probability */}
           <div
-            className="rounded-3xl p-4 border space-y-3"
+            className="rounded-[8px] p-4 border grid grid-cols-1 sm:grid-cols-2 gap-4 items-center"
             style={{
-              backgroundColor: 'var(--adlaw-surface)',
+              backgroundColor: 'var(--adlaw-tile)',
+              borderColor: 'var(--adlaw-border)',
+            }}
+          >
+            <GaugeChart
+              value={city.uvIndex}
+              min={0}
+              max={11}
+              label="UV Index"
+              thresholds={[
+                { value: 6, label: 'High' },
+                { value: 8, label: 'Very High' },
+              ]}
+              width={170}
+              height={102}
+            />
+            <div className="flex items-center justify-around gap-3">
+              <SparkRing
+                value={city.humidity}
+                max={100}
+                label={lang === 'tl' ? 'Humidity' : 'Humidity'}
+                displayValue={`${city.humidity}%`}
+              />
+              <SparkRing
+                value={city.rainProb}
+                max={100}
+                label={lang === 'tl' ? 'Ulan' : 'Rain'}
+                displayValue={`${city.rainProb}%`}
+              />
+            </div>
+          </div>
+
+          {/* Graphify Hourly Temperature Range Band + Rain Arc */}
+          <div
+            className="rounded-[8px] p-4 border space-y-3"
+            style={{
+              backgroundColor: 'var(--adlaw-tile)',
+              borderColor: 'var(--adlaw-border)',
+            }}
+          >
+            <h3
+              className="type-20 font-bold"
+              style={{ color: 'var(--adlaw-ink)' }}
+            >
+              {lang === 'tl'
+                ? 'Temperatura at Ulan (12 oras)'
+                : 'Temperature & Rain Trend (12h)'}
+            </h3>
+            <LineChart
+              data={next12Hours.map((h) => ({
+                x: formatHourLabel(h.hour, lang, h.isNow),
+                y: convertTemp(h.tempC, units.temp),
+                bandLow: convertTemp(h.tempC - 1, units.temp),
+                bandHigh: convertTemp(h.feelsLikeC, units.temp),
+              }))}
+              unit={`°${units.temp}`}
+              height={130}
+            />
+          </div>
+
+          {/* Susunod na 12 oras horizontal strip */}
+          <div
+            className="rounded-[8px] p-4 border space-y-3"
+            style={{
+              backgroundColor: 'var(--adlaw-tile)',
               borderColor: 'var(--adlaw-border)',
             }}
           >
@@ -218,16 +273,20 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
               {next12Hours.map((h, idx) => (
                 <div
                   key={`${h.hour}-${idx}`}
-                  className="shrink-0 whitespace-nowrap w-[76px] rounded-xl p-2 flex flex-col items-center gap-1 border"
+                  className="shrink-0 whitespace-nowrap w-[76px] rounded-[8px] p-2 flex flex-col items-center gap-1 border"
                   style={{
-                    backgroundColor: 'var(--adlaw-tile)',
-                    borderColor: 'var(--adlaw-border)',
+                    backgroundColor: h.isNow
+                      ? 'var(--adlaw-cta)'
+                      : 'var(--adlaw-surface)',
+                    borderColor: h.isNow
+                      ? 'var(--adlaw-cta)'
+                      : 'var(--adlaw-border)',
+                    color: h.isNow
+                      ? 'var(--adlaw-ink-on-cta)'
+                      : 'var(--adlaw-ink)',
                   }}
                 >
-                  <span
-                    className="type-16 tabular-nums"
-                    style={{ color: 'var(--adlaw-ink-muted)' }}
-                  >
+                  <span className="type-16 tabular-nums font-bold">
                     {formatHourLabel(h.hour, lang, h.isNow)}
                   </span>
                   <WeatherIcon
@@ -235,18 +294,10 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
                     isNight={h.hour >= 18 || h.hour < 6}
                     size={22}
                   />
-                  <span
-                    className="type-16 font-bold tabular-nums"
-                    style={{ color: 'var(--adlaw-ink)' }}
-                  >
+                  <span className="type-16 font-bold tabular-nums">
                     {formatTemp(h.tempC, units.temp)}
                   </span>
-                  <span
-                    className="type-16 tabular-nums"
-                    style={{ color: 'var(--adlaw-ink-muted)' }}
-                  >
-                    {h.rainProb}%
-                  </span>
+                  <span className="type-16 tabular-nums">{h.rainProb}%</span>
                 </div>
               ))}
             </HorizontalScrollStrip>
@@ -254,9 +305,9 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
 
           {/* 7-araw na tanaw */}
           <div
-            className="rounded-3xl p-4 border space-y-3"
+            className="rounded-[8px] p-4 border space-y-2"
             style={{
-              backgroundColor: 'var(--adlaw-surface)',
+              backgroundColor: 'var(--adlaw-tile)',
               borderColor: 'var(--adlaw-border)',
             }}
           >
@@ -266,54 +317,53 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
             >
               {lang === 'tl' ? '7-araw na tanaw' : '7-day outlook'}
             </h3>
-            <div className="space-y-2">
-              {sevenDays.map((d, idx) => (
-                <div
-                  key={d.dateLabelEn}
-                  className="flex items-center justify-between gap-2 py-2 border-b last:border-b-0"
-                  style={{ borderColor: 'var(--adlaw-border)' }}
-                >
-                  <span
-                    className="type-16 font-bold w-24 shrink-0"
-                    style={{ color: 'var(--adlaw-ink)' }}
+            <div className="space-y-1">
+              {sevenDays.map((d, idx) => {
+                const isToday = idx === 0;
+                return (
+                  <div
+                    key={d.dateLabelEn}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-[8px]"
+                    style={{
+                      backgroundColor: isToday
+                        ? 'var(--adlaw-cta)'
+                        : 'transparent',
+                      color: isToday
+                        ? 'var(--adlaw-ink-on-cta)'
+                        : 'var(--adlaw-ink)',
+                    }}
                   >
-                    {idx === 0
-                      ? lang === 'tl'
-                        ? 'Ngayon'
-                        : 'Today'
-                      : idx === 1
-                      ? lang === 'tl'
-                        ? 'Bukas'
-                        : 'Tomorrow'
-                      : lang === 'tl'
-                      ? d.dayShortTl
-                      : d.dayShortEn}
-                  </span>
-                  <div className="flex items-center gap-2 tabular-nums">
-                    <WeatherIcon condition={d.condition} size={20} />
-                    <span
-                      className="type-16"
-                      style={{ color: 'var(--adlaw-ink-muted)' }}
-                    >
-                      {d.rainProb}%
+                    <span className="type-16 font-bold w-28 shrink-0">
+                      {isToday
+                        ? lang === 'tl'
+                          ? 'Ngayon'
+                          : 'Today'
+                        : idx === 1
+                        ? lang === 'tl'
+                          ? 'Bukas'
+                          : 'Tomorrow'
+                        : `${lang === 'tl' ? d.dayShortTl : d.dayShortEn} · ${
+                            lang === 'tl' ? d.dateLabelTl : d.dateLabelEn
+                          }`}
+                    </span>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <WeatherIcon condition={d.condition} size={20} />
+                      <span className="type-16">{d.rainProb}%</span>
+                    </div>
+                    <span className="type-16 font-bold tabular-nums">
+                      {formatTemp(d.lowC, units.temp)} /{' '}
+                      {formatTemp(d.highC, units.temp)}
                     </span>
                   </div>
-                  <span
-                    className="type-16 font-bold tabular-nums"
-                    style={{ color: 'var(--adlaw-ink)' }}
-                  >
-                    {formatTemp(d.lowC, units.temp)} /{' '}
-                    {formatTemp(d.highC, units.temp)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
 
         {/* Sticky Footer */}
         <div
-          className="p-4 border-t flex items-center justify-between gap-4"
+          className="p-4 border-t flex items-center justify-between gap-4 shrink-0"
           style={{
             backgroundColor: 'var(--adlaw-surface)',
             borderColor: 'var(--adlaw-border)',
@@ -335,11 +385,11 @@ export const CityForecastModal: React.FC<CityForecastModalProps> = ({
             <span>
               {isHome
                 ? lang === 'tl'
-                  ? 'Aktibong home city'
-                  : 'Active home city'
+                  ? 'Aktibong Home City'
+                  : 'Active Home City'
                 : lang === 'tl'
-                ? 'Gawing home city'
-                : 'Set as home city'}
+                ? 'Gawing Home City'
+                : 'Set as Home City'}
             </span>
           </button>
         </div>

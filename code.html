@@ -1,0 +1,181 @@
+<!DOCTYPE html><html lang="tl"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#CAE7DF">
+  <title>6. Check the Heat — ADLAW</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'status-caution': '#FEF0A4',
+        'on-status-caution': '#0D192B',
+        'status-danger': '#B91C1C',
+        'on-status-danger': '#F4F9DC',
+        'light-background': '#CAE7DF',
+        'light-on-background': '#0D192B',
+        'light-surface': '#F4F9DC',
+        'light-on-surface': '#0D192B',
+        'light-surface-container': '#E1F0E6',
+        'light-on-surface-container': '#0D192B',
+        'light-primary': '#FEF0A4',
+        'light-on-primary': '#0D192B',
+        'light-secondary': '#28666E',
+        'light-on-secondary': '#F4F9DC',
+        'light-muted': '#28666E',
+        'light-outline': '#28666E',
+        'light-outline-variant': '#B9D9CC',
+        'light-status-ok': '#E1F0E6',
+        'light-on-status-ok': '#0D192B',
+        'dark-background': '#0D192B',
+        'dark-on-background': '#F4F9DC',
+        'dark-surface': '#192E43',
+        'dark-on-surface': '#F4F9DC',
+        'dark-surface-container': '#033F63',
+        'dark-on-surface-container': '#F4F9DC',
+        'dark-primary': '#FEDC97',
+        'dark-on-primary': '#0D192B',
+        'dark-secondary': '#28666E',
+        'dark-on-secondary': '#F4F9DC',
+        'dark-muted': '#9CC3BA',
+        'dark-outline': '#28666E',
+        'dark-outline-variant': '#24425E',
+        'dark-status-ok': '#033F63',
+        'dark-on-status-ok': '#F4F9DC',
+      },
+      borderRadius: {
+        'xs': '4px',
+        'tile': '8px',
+        'md': '12px',
+        'btn': '16px',
+        'card': '32px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        '3xl': '48px',
+      },
+      fontFamily: {
+        'display': ['"Figtree"', 'sans-serif'],
+        'headline': ['"Figtree"', 'sans-serif'],
+        'title': ['"Figtree"', 'sans-serif'],
+        'body': ['"Figtree"', 'sans-serif'],
+        'label': ['"Figtree"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['39px', { lineHeight: '44px', letterSpacing: '-0.75px', fontWeight: '800' }],
+        'display-lg-mobile': ['31px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['31px', { lineHeight: '36px', letterSpacing: '-0.4px', fontWeight: '800' }],
+        'headline-md': ['25px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'title-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '700' }],
+        'body-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['16px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '700' }],
+        'label-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    body { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-[884px] bg-light-background text-light-on-background font-body" data-stitch-vh="min-h-[884px]===min-h-screen">
+  <div class="max-w-[430px] mx-auto min-h-[884px] flex flex-col justify-between px-lg py-xl gap-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Contextual Header -->
+    <header class="flex items-center justify-between gap-md">
+      <a href="../flow-5-set-alis-uwi/Flow5SetAlisUwi.html" aria-label="Bumalik" class="w-10 h-10 rounded-full bg-light-surface border border-light-outline-variant flex items-center justify-center">
+        <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+      </a>
+      <span class="font-label text-label-md text-light-muted" data-design-text-token="label-md">Hakbang 6 sa 6</span>
+      <span class="w-10" aria-hidden="true"></span>
+    </header>
+
+    <main class="flex flex-col gap-lg my-auto">
+      <!-- HEAT INDEX (Damang Init) Card -->
+      <article class="rounded-card bg-light-surface p-xl border border-light-outline-variant shadow-sm flex flex-col items-center text-center gap-md">
+        <div>
+          <h1 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">HEAT INDEX</h1>
+          <p class="font-label text-label-md text-light-muted" data-design-text-token="label-md">(Damang Init)</p>
+        </div>
+
+        <div>
+          <p class="font-display text-display-lg tabular-nums text-light-on-surface" data-design-text-token="display-lg">38°C</p>
+          <p class="font-label text-label-md text-light-muted" data-design-text-token="label-md">Feels Like</p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-sm pt-xs">
+          <span class="px-md py-xs rounded-tile bg-light-status-ok text-light-on-status-ok border border-light-outline-variant font-label text-label-md" data-design-text-token="label-md">OK</span>
+          <span class="px-md py-xs rounded-tile bg-status-caution text-on-status-caution border border-light-on-surface font-label text-label-md" data-design-text-token="label-md">MAG-INGAT</span>
+          <span class="px-md py-xs rounded-tile bg-status-danger text-on-status-danger font-label text-label-md" data-design-text-token="label-md">DELIKADO</span>
+        </div>
+      </article>
+
+      <!-- Hourly Heat Index Curve Card -->
+      <article class="rounded-card bg-light-surface p-xl border border-light-outline-variant shadow-sm flex flex-col gap-sm">
+        <header class="flex items-baseline justify-between">
+          <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Heat Index Curve</h2>
+          <span class="font-label text-label-sm text-light-muted tabular-nums" data-design-text-token="label-sm">Peak 38°C</span>
+        </header>
+
+        <svg viewBox="0 0 320 110" class="w-full h-28 overflow-visible" role="img" aria-label="Hourly heat index curve peaking at 38 degrees Celsius">
+          <defs>
+            <linearGradient id="flowHeatFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#FEF0A4" stop-opacity="0.8"></stop>
+              <stop offset="100%" stop-color="#FEF0A4" stop-opacity="0.05"></stop>
+            </linearGradient>
+          </defs>
+          <path d="M12 88 C 72 82, 124 62, 176 34 C 216 14, 248 28, 308 62 L 308 98 L 12 98 Z" fill="url(#flowHeatFill)"></path>
+          <path d="M12 88 C 72 82, 124 62, 176 34 C 216 14, 248 28, 308 62" fill="none" stroke="#0D192B" stroke-width="3" stroke-linecap="round"></path>
+          <line x1="210" y1="22" x2="210" y2="98" stroke="#B91C1C" stroke-width="1.5" stroke-dasharray="4 3"></line>
+          <circle cx="210" cy="22" r="6" fill="#B91C1C" stroke="#F4F9DC" stroke-width="2"></circle>
+        </svg>
+
+        <div class="flex justify-between font-label text-label-sm text-light-muted tabular-nums">
+          <span>8 AM</span>
+          <span>11 AM</span>
+          <span>1 PM</span>
+          <span>4 PM</span>
+          <span>7 PM</span>
+        </div>
+      </article>
+    </main>
+
+    <!-- Restart Flow -->
+    <footer class="pb-lg">
+      <a href="../flow-1-open-app/Flow1OpenApp.html" class="w-full inline-flex items-center justify-center gap-sm py-lg px-xl rounded-btn bg-light-primary text-light-on-primary border border-light-on-surface font-label text-label-lg shadow-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">replay</span>
+        <span data-design-text-token="label-lg">Ulitin ang User Flow</span>
+      </a>
+    </footer>
+  </div>
+
+
+</body></html>

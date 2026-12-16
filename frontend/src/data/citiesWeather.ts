@@ -255,6 +255,7 @@ const PRESETS: PresetSpec[] = [
     name: 'Quezon City',
     province: 'Metro Manila',
     region: 'Metro Manila',
+    isTop5: true,
     type: 'city',
     lat: 14.676,
     lng: 121.0437,
@@ -271,7 +272,7 @@ const PRESETS: PresetSpec[] = [
     condition: 'partly-cloudy',
   },
   {
-    name: 'Makati',
+    name: 'Makati City',
     province: 'Metro Manila',
     region: 'Metro Manila',
     type: 'city',
@@ -370,9 +371,10 @@ const PRESETS: PresetSpec[] = [
     condition: 'partly-cloudy',
   },
   {
-    name: 'Butuan',
+    name: 'Butuan City',
     province: 'Agusan del Norte',
     region: 'Mindanao',
+    isTop5: true,
     type: 'city',
     lat: 8.9475,
     lng: 125.5406,
@@ -718,6 +720,39 @@ export function buildCityWeatherFromPlace(
     daily: buildDaily(lowC, highC, rainProb, windKmh, humidity, uvIndex, seed),
     isCustomGeocoded,
   };
+}
+
+export const APPROVED_20_CITY_NAMES = [
+  'Manila',
+  'Quezon City',
+  'Makati City',
+  'Pasig City',
+  'Taguig City',
+  'Pasay City',
+  'Paranaque City',
+  'Muntinlupa City',
+  'Cebu City',
+  'Mandaue City',
+  'Lapu-Lapu City',
+  'Talisay City',
+  'Danao City',
+  'Naga City',
+  'Davao City',
+  'Panabo City',
+  'Tagum City',
+  'Digos City',
+  'Mati City',
+  'Butuan City',
+] as const;
+
+export function getApproved20Cities(allCities: CityWeather[]): CityWeather[] {
+  const byName = new Map(allCities.map((c) => [c.name, c]));
+  const result: CityWeather[] = [];
+  for (const name of APPROVED_20_CITY_NAMES) {
+    const found = byName.get(name);
+    if (found) result.push(found);
+  }
+  return result;
 }
 
 export function buildAllCitiesCatalog(): CityWeather[] {

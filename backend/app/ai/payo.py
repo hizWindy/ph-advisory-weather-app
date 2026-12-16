@@ -142,9 +142,7 @@ def validate_facts(facts: Mapping[str, Any]) -> None:
         if (chance is None and rainy is not None) or (
             chance is not None and rainy is not is_rainy(chance)
         ):
-            raise ValueError(
-                f"{rainy_field} must match {chance_field} using the rainy threshold"
-            )
+            raise ValueError(f"{rainy_field} must match {chance_field} using the rainy threshold")
 
 
 def load_system_prompt(prompt_path: Path | str = PROMPT_FILE) -> str:

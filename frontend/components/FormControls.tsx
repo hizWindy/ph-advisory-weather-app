@@ -5,7 +5,6 @@ interface ToggleRowProps {
   id: string;
   icon: React.ReactNode;
   title: string;
-  subtitle: string;
   checked: boolean;
   onToggle: () => void;
 }
@@ -17,7 +16,6 @@ export const ToggleRow: React.FC<ToggleRowProps> = ({
   id,
   icon,
   title,
-  subtitle,
   checked,
   onToggle,
 }) => {
@@ -40,12 +38,6 @@ export const ToggleRow: React.FC<ToggleRowProps> = ({
         <div className="min-w-0">
           <div className="type-16 font-bold" style={{ color: 'var(--adlaw-ink)' }}>
             {title}
-          </div>
-          <div
-            className="type-16"
-            style={{ color: 'var(--adlaw-ink-muted)' }}
-          >
-            {subtitle}
           </div>
         </div>
       </div>

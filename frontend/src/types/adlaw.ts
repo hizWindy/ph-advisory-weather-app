@@ -24,6 +24,7 @@ export interface HourlyForecast {
   humidity: number;
   windKmh: number;
   condition: WeatherCondition;
+  isNow?: boolean;
 }
 
 export interface DailyForecast {

@@ -148,11 +148,15 @@ Returns a short payo together with the facts used to generate it.
 
 - `city` is required. Accepts a city id (for example `manila`) or city name.
 - `lang` accepts `fil`/`taglish` for Taglish or `en`/`english` for English. It defaults to Taglish.
-- `leave` and `return` are optional `HH:mm` times. ISO 8601 values are also accepted.
-- When a travel time is supplied, `facts` includes its rain chance and rainy flag (`is_rainy_at_leave`, `is_rainy_at_return`). The flag is `true` at 60% or higher, `false` below 60%, and `null` when the chance is unavailable.
+- `leave` and `return` are optional valid `HH:mm` times or ISO 8601 date-times. Date-only inputs are rejected with HTTP 422.
+- When a travel time is supplied, `facts` includes its rain chance and rainy flag. The flag is `true` at 60% or higher, `false` below 60%, and `null` when the chance is unavailable.
+- Invalid time/date values return HTTP 422.
 - `source` is `ai` when the configured OpenRouter model succeeds, and `backup` when no key or internet/API/model service is available.
 - The endpoint never exposes an AI or weather-network error page. Weather and AI failures fall back to the backup payo.
-- `leave` and `return` must be `HH:mm` or valid ISO 8601 datetimes; unsupported language values and invalid times return HTTP 422. Unknown cities return HTTP 404.
+- Dates and offsets are resolved in Asia/Manila. Time-only trips default to today; a return earlier than departure is inferred as the following day if the return date is omitted. If only the return has an explicit date, infer an earlier departure day when needed. Two explicitly dated travel times in reverse order return HTTP 422.
+- Travel rain uses the containing hourly forecast bucket (07:30 uses 07:00); a missing or invalid probability yields `null`, not another hour’s forecast.
+- `facts.date`, hourly rain and heat describe the departure day, or the return day if departure is omitted. Each travel probability uses its own resolved date. The v1 facts contract does not expose separate travel dates; this is not a complete multi-day advisory.
+- `/payo` reuses generated advice for up to one hour in the current server process when city, forecast date, Manila request hour, language, travel times, resolved travel dates and all forecast facts match. Changed facts or a new hour cause a fresh generation. The response shape and original `source` stay unchanged; forecast retrieval still runs.
 
 ```json
 {

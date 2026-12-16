@@ -1,8 +1,8 @@
 # PH Weather Advisor – Sample Forecasts and Payo
 
-*Draft · Ticket #28 · Location in repo: `backend/ai/samples.md`*
+*Draft · Tickets #28, #83, #84 · Location in repo: `backend/ai/samples.md`*
 
-These 10 cases use **illustrative test data, not real forecasts**. They follow the input and output structure from the advice contract and use the latest writing examples supplied by the reviewer as the tone reference.
+These 15 cases use **illustrative test data, not real forecasts**. They follow the input and output structure from the advice contract and use the latest writing examples supplied by the reviewer as the tone reference.
 
 ## How to read the cases
 
@@ -739,3 +739,262 @@ The current contract does not supply every observation needed for these expressi
 - [x] Heat levels use only `OK`, `Mag-ingat`, or `Delikado` and are phrased conversationally.
 - [x] No unsupported temperature, humidity, sky-condition, flood, typhoon, road-condition, or official-warning claims are introduced.
 - [x] Pending: reviewer sign-off and native-speaker read-through.
+
+---
+
+## Case 11 – Alis-Uwi: below threshold at departure, rainy at return
+
+**Scenario:** Alis-Uwi: below threshold at departure, rainy at return. Expected wording below is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T07:00:00+08:00",
+      "chance_percent": 59
+    },
+    {
+      "time": "2026-12-14T18:00:00+08:00",
+      "chance_percent": 60
+    }
+  ],
+  "leave_time": "07:00",
+  "rain_chance_at_leave_percent": 59,
+  "is_rainy_at_leave": false,
+  "return_time": "18:00",
+  "rain_chance_at_return_percent": 60,
+  "is_rainy_at_return": true,
+  "heat_level": "OK"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "May 59% chance ng ulan sa alis mo ng 7 AM at 60% sa uwian mo ng 6 PM. Magdala ka ng payong para sa pag-uwi.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+*Second call: same facts, with `language: "english"`.*
+
+```json
+{
+  "payo": "There is a 59% chance of rain at your 7 AM departure and 60% on your 6 PM trip home. Bring an umbrella for later.",
+  "message_source": "ai"
+}
+```
+
+---
+
+## Case 12 – Alis-Uwi: rainy departure, lower return with exact minutes
+
+**Scenario:** Alis-Uwi: rainy departure, lower return with exact minutes. Expected wording below is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T07:30:00+08:00",
+      "chance_percent": 80
+    },
+    {
+      "time": "2026-12-14T18:15:00+08:00",
+      "chance_percent": 20
+    }
+  ],
+  "leave_time": "07:30",
+  "rain_chance_at_leave_percent": 80,
+  "is_rainy_at_leave": true,
+  "return_time": "18:15",
+  "rain_chance_at_return_percent": 20,
+  "is_rainy_at_return": false,
+  "heat_level": "OK"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "Mataas ang chance ng ulan sa alis mo ng 7:30 AM, pero mas mababa sa uwian mo ng 6:15 PM. Magdala ka pa rin ng payong sa pag-alis.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+*Second call: same facts, with `language: "english"`.*
+
+```json
+{
+  "payo": "Rain is likely when you leave at 7:30 AM but less likely on your 6:15 PM trip home. Bring an umbrella for your departure.",
+  "message_source": "ai"
+}
+```
+
+---
+
+## Case 13 – Alis-Uwi: both trips rainy with cautious heat
+
+**Scenario:** Alis-Uwi: both trips rainy with cautious heat. Expected wording below is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T08:00:00+08:00",
+      "chance_percent": 75
+    },
+    {
+      "time": "2026-12-14T17:00:00+08:00",
+      "chance_percent": 85
+    }
+  ],
+  "leave_time": "08:00",
+  "rain_chance_at_leave_percent": 75,
+  "is_rainy_at_leave": true,
+  "return_time": "17:00",
+  "rain_chance_at_return_percent": 85,
+  "is_rainy_at_return": true,
+  "heat_level": "Mag-ingat"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "Mataas ang chance ng ulan sa alis mo ng 8 AM at sa uwian mo ng 5 PM, kaya magdala ka ng payong. Magbaon din ng tubig at lumilim kapag nasa labas.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+*Second call: same facts, with `language: "english"`.*
+
+```json
+{
+  "payo": "Rain is likely for both your 8 AM departure and 5 PM trip home, so bring an umbrella. Bring water and stay in the shade because of the heat.",
+  "message_source": "ai"
+}
+```
+
+---
+
+## Case 14 – Alis-Uwi: return forecast unavailable
+
+**Scenario:** Alis-Uwi: return forecast unavailable. Expected wording below is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T07:00:00+08:00",
+      "chance_percent": 70
+    }
+  ],
+  "leave_time": "07:00",
+  "rain_chance_at_leave_percent": 70,
+  "is_rainy_at_leave": true,
+  "return_time": "18:00",
+  "rain_chance_at_return_percent": null,
+  "is_rainy_at_return": null,
+  "heat_level": "OK"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "Mataas ang chance ng ulan sa alis mo ng 7 AM, kaya magdala ka ng payong. Wala pang rain forecast sa uwian mo ng 6 PM, kaya i-check ulit bago bumiyahe.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+*Second call: same facts, with `language: "english"`.*
+
+```json
+{
+  "payo": "Rain is likely when you leave at 7 AM, so bring an umbrella. Rain data for your 6 PM trip home is unavailable, so check again before travelling.",
+  "message_source": "ai"
+}
+```
+
+---
+
+## Case 15 – Delikado heat with contrasting travel rain chances
+
+**Scenario:** Dangerous heat, rainy departure, lower return rain chance; exact travel minutes matter. Expected wording is illustrative, pending Angela review.
+
+### Facts in
+
+```json
+{
+  "city": "Manila",
+  "date": "2026-12-14",
+  "language": "taglish",
+  "rain_chance_by_hour": [
+    {
+      "time": "2026-12-14T07:30:00+08:00",
+      "chance_percent": 80
+    },
+    {
+      "time": "2026-12-14T18:15:00+08:00",
+      "chance_percent": 20
+    }
+  ],
+  "leave_time": "07:30",
+  "rain_chance_at_leave_percent": 80,
+  "is_rainy_at_leave": true,
+  "return_time": "18:15",
+  "rain_chance_at_return_percent": 20,
+  "is_rainy_at_return": false,
+  "heat_level": "Delikado"
+}
+```
+
+### Taglish payo out
+
+```json
+{
+  "payo": "Mataas ang chance ng ulan sa alis mo ng 7:30 AM, pero mas mababa sa uwian mo ng 6:15 PM, kaya magdala ng payong. Delikado ang init kaya iwasan ang hindi kailangang paglabas, at magbaon ng tubig kung kailangan bumiyahe.",
+  "message_source": "ai"
+}
+```
+
+### English payo out
+
+```json
+{
+  "payo": "Rain is likely at your 7:30 AM departure but less likely on your 6:15 PM trip home, so bring an umbrella. Because of the dangerous heat, avoid unnecessary outdoor activity and bring water if you must travel.",
+  "message_source": "ai"
+}
+```

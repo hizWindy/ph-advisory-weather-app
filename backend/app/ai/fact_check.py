@@ -43,6 +43,35 @@ _SUSPENSION_PATTERNS = (
 )
 
 
+# Conservative bilingual action phrases. Merely naming heat, water or an
+# umbrella is not enough; an actionable recommendation must be present.
+_HEAT_TIP_PATTERNS = tuple(re.compile(pattern, re.I) for pattern in (
+    r"\b(?:bring|carry|pack|drink|sip|take|have)\b[^.!?;]{0,32}\bwater\b",
+    r"\b(?:stay|keep)\s+(?:well\s+)?hydrated\b|\bhydrate\b",
+    r"\b(?:stay|rest|take breaks?|seek|find|use|keep)\b[^.!?;]{0,32}\bshade\b",
+    r"\b(?:avoid|limit|stay out of|skip)\b[^.!?;]{0,42}\b(?:noon sun|midday sun|direct sun|peak heat|hottest (?:part|hours)|midday heat|strenuous outdoor activities)\b",
+    r"\b(?:mag[- ]?baon|magdala|dalhin|uminom|inom)\b[^.!?;]{0,28}\b(?:tubig|water)\b",
+    r"\b(?:lumilim|sumilong|magpalilim|magpahinga sa lilim|manatili sa lilim|mag[- ]?stay sa shade)\b",
+    r"\b(?:iwasan|umiwas|iwas|wag|huwag|['’]wag)\b[^.!?;]{0,40}\b(?:tirik na araw|tanghaling tapat|matinding init|noon sun|midday sun|direct sun)\b",
+))
+_NEGATED_TIP = re.compile(r"(?:\b(?:don['’]t|do not|never|no need to|not necessary to|avoid|huwag|wag|di kailangan|hindi kailangan)\b|['’]wag\b)[^.!?;]{0,30}$", re.I)
+
+
+def has_heat_tip(text: str) -> bool:
+    """Recognize positive, actionable heat precautions; not a semantic proof."""
+    for pattern in _HEAT_TIP_PATTERNS:
+        for match in pattern.finditer(text):
+            # Avoid treating 'do not drink water' as a safety recommendation.
+            # A positive 'avoid the noon sun' match itself is permitted.
+            prefix = text[max(0, match.start() - 35):match.start()]
+            # Disallow a negated object inside the match (e.g. drink no water).
+            if re.search(r"\b(?:no|not|without|walang)\b", match.group(0), re.I):
+                continue
+            if not _NEGATED_TIP.search(prefix) or re.search(r"(?:don['’]t|do not) forget to\s*$", prefix, re.I):
+                return True
+    return False
+
+
 def _normalise_number(value: Any) -> str | None:
     """Return a canonical decimal representation for comparable numbers."""
     if isinstance(value, bool) or value is None:
@@ -146,6 +175,9 @@ def get_payo_check_issues(text: str, facts: Mapping[str, Any]) -> list[str]:
     if count == 0:
         issues.append("payo has no detectable complete sentence")
 
+    if facts.get("heat_level") in {"Mag-ingat", "Delikado"} and not has_heat_tip(text):
+        issues.append("missing actionable heat safety tip for Mag-ingat/Delikado")
+
     allowed_numbers = _fact_numbers(facts)
     allowed_times = _fact_times(facts)
     text_without_times = text
@@ -171,7 +203,7 @@ def get_payo_check_issues(text: str, facts: Mapping[str, Any]) -> list[str]:
 
 
 def check_payo(text: str, facts: Mapping[str, Any]) -> bool:
-    """Return True only when the payo passes number, suspension, and length checks.
+    """Return True only when the payo passes number, suspension, length and heat-tip checks.
 
     Time expressions are checked semantically: for example, ``5 PM`` is valid
     when the supplied facts contain ``17:00``. Other numeric values must occur

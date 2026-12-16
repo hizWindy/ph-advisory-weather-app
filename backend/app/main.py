@@ -1,12 +1,12 @@
 import json
-import logging
+import math
 import os
 import re
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
@@ -15,6 +15,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from app.ai.payo import make_payo
+from app.ai.cache import PayoCache
 from app import forecast as forecast_service
 from app.forecast import CityNotFoundError, ForecastUnavailableError
 from app.rules import is_rainy
@@ -29,8 +30,7 @@ CITIES_FILE = DATA_DIR / "cities.json"
 
 # Track server start time for uptime calculation
 SERVER_START_TIME = time.time()
-MANILA_TZ = ZoneInfo("Asia/Manila")
-logger = logging.getLogger(__name__)
+payo_cache = PayoCache()
 
 # FastAPI application initialization
 app = FastAPI(
@@ -288,61 +288,115 @@ def _parse_iso_datetime_to_manila(value: str) -> datetime:
     return parsed
 
 
-def _parse_optional_time(value: Optional[str]) -> Optional[str]:
-    if not value:
-        return None
+_TRAVEL_TIME_ERROR_DETAIL = (
+    "leave and return must be valid HH:mm times or ISO 8601 date-times."
+)
+
+
+def _manila_tz() -> tzinfo:
+    """Return Asia/Manila timezone, falling back to fixed UTC+8 if tzdata is missing."""
+    try:
+        return ZoneInfo("Asia/Manila")
+    except ZoneInfoNotFoundError:
+        return timezone(timedelta(hours=8), name="Asia/Manila")
+
+
+def _parse_optional_travel_input(
+    value: Optional[str],
+    manila_tz: Optional[tzinfo] = None,
+) -> tuple[Optional[str], Optional[str]]:
+    """Parse an optional leave/return parameter into (YYYY-MM-DD, HH:mm) in Asia/Manila."""
+    if value is None:
+        return None, None
     text = value.strip()
     if not text:
-        raise HTTPException(status_code=422, detail="Time values must not be blank.")
-    if len(text) >= 16 and "T" in text:
-        try:
-            parsed = _parse_iso_datetime_to_manila(text)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
-            ) from exc
-        text = parsed.strftime("%H:%M")
-    elif not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", text):
+        return None, None
+    if re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", text):
+        return None, text
+    if "T" not in text and "t" not in text and " " not in text:
         raise HTTPException(
             status_code=422,
-            detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
+            detail=_TRAVEL_TIME_ERROR_DETAIL,
         )
+    iso_text = f"{text[:-1]}+00:00" if text.endswith(("Z", "z")) else text
     try:
-        hour, minute = (int(part) for part in text.split(":", 1))
-        if 0 <= hour <= 23 and 0 <= minute <= 59:
-            return f"{hour:02d}:{minute:02d}"
-    except (TypeError, ValueError):
-        pass
-    raise HTTPException(
-        status_code=422,
-        detail="Time values must be HH:mm or a valid ISO 8601 datetime.",
-    )
+        parsed = datetime.fromisoformat(iso_text)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=_TRAVEL_TIME_ERROR_DETAIL,
+        ) from exc
+    try:
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(manila_tz or _manila_tz())
+    except (ValueError, OverflowError) as exc:
+        raise HTTPException(status_code=422, detail=_TRAVEL_TIME_ERROR_DETAIL) from exc
+    return parsed.date().isoformat(), parsed.strftime("%H:%M")
+
+
+def _parse_optional_time(value: Optional[str]) -> Optional[str]:
+    return _parse_optional_travel_input(value)[1]
+
+
+def _resolve_travel_dates(
+    leave_date: Optional[str], leave_time: Optional[str],
+    return_date: Optional[str], return_time: Optional[str],
+    today: str,
+) -> tuple[str, str, str]:
+    """Resolve each leg in Manila time, preserving explicit dates."""
+    anchor = leave_date or return_date or today
+    resolved_leave = leave_date or anchor
+    resolved_return = return_date or anchor
+    if leave_time and return_time:
+        try:
+            if return_time < leave_time:
+                if return_date is None:
+                    resolved_return = (datetime.fromisoformat(resolved_leave) + timedelta(days=1)).date().isoformat()
+                elif leave_date is None:
+                    resolved_leave = (datetime.fromisoformat(resolved_return) - timedelta(days=1)).date().isoformat()
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(status_code=422, detail=_TRAVEL_TIME_ERROR_DETAIL) from exc
+        if (resolved_return, return_time) < (resolved_leave, leave_time):
+            raise HTTPException(status_code=422, detail="return must not be before leave.")
+    # The existing advice contract describes one day: the departure day,
+    # or the return day when departure is omitted. No new required fields.
+    date = resolved_leave if leave_time or leave_date else resolved_return
+    return date, resolved_leave, resolved_return
+
+
+def _forecast_timestamp(value: Any) -> Optional[datetime]:
+    """Normalize a provider hourly timestamp to Manila, rejecting malformed dates."""
+    if not isinstance(value, str) or "T" not in value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+        tz = _manila_tz()
+        return parsed.replace(tzinfo=tz) if parsed.tzinfo is None else parsed.astimezone(tz)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _valid_rain_probability(value: Any) -> Optional[Union[int, float]]:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 0 <= value <= 100
+        or not math.isfinite(value)
+    ):
+        return None
+    return value
 
 
 def _hour_value(hourly: dict[str, Any], date: str, time: str, key: str) -> Any:
+    """Use only the requested hourly bucket; do not substitute distant hours."""
     times = hourly.get("time", [])
     values = hourly.get(key, [])
     if not isinstance(times, list) or not isinstance(values, list):
         return None
-    target_prefix = f"{date}T{time}"
-    for index, timestamp in enumerate(times):
-        if isinstance(timestamp, str) and timestamp.startswith(target_prefix):
-            if index < len(values):
-                return values[index]
-    if time:
-        wanted_hour = int(time.split(":", 1)[0])
-        candidates = []
-        for index, timestamp in enumerate(times):
-            if isinstance(timestamp, str) and timestamp.startswith(date) and index < len(values):
-                try:
-                    hour = int(timestamp[11:13])
-                    candidates.append((abs(hour - wanted_hour), values[index]))
-                except (TypeError, ValueError):
-                    continue
-        if candidates:
-            candidates.sort(key=lambda item: item[0])
-            return candidates[0][1]
+    for timestamp, value in zip(times, values):
+        parsed = _forecast_timestamp(timestamp)
+        if parsed is not None and parsed.strftime("%Y-%m-%dT%H:%M") == f"{date}T{time[:2]}:00":
+            return value
     return None
 
 
@@ -378,36 +432,25 @@ def get_payo(
     """
     Build the advice facts, call the advice function, and return text, source and facts.
 
-    `leave` and `return` accept an HH:mm time (or an ISO datetime from Week 3 clients).
+    `leave` and `return` accept HH:mm or full ISO datetimes.
     """
-    if not city.strip():
-        raise HTTPException(status_code=422, detail="Query parameter 'city' must not be blank.")
+    manila_tz = _manila_tz()
     city_info = _resolve_city(city)
     language = _normalize_language(lang)
-    leave_time = _parse_optional_time(leave)
-    return_time = _parse_optional_time(return_)
+    leave_date, leave_time = _parse_optional_travel_input(leave, manila_tz)
+    return_date, return_time = _parse_optional_travel_input(return_, manila_tz)
 
-    date = datetime.now(MANILA_TZ).strftime("%Y-%m-%d")
-    for time_value in (leave, return_):
-        if time_value and "T" in time_value:
-            date = _parse_iso_datetime_to_manila(time_value.strip()).strftime("%Y-%m-%d")
-            break
+    date, resolved_leave_date, resolved_return_date = _resolve_travel_dates(
+        leave_date, leave_time, return_date, return_time,
+        datetime.now(manila_tz).date().isoformat(),
+    )
 
     hourly: dict[str, Any] = {}
     try:
         hourly = _get_hourly_forecast(city_info)
-    except (
-        ForecastUnavailableError,
-        httpx.HTTPError,
-        OSError,
-        RuntimeError,
-        ValueError,
-    ) as exc:
-        logger.warning(
-            "Weather data unavailable while creating payo for city %s (%s); using backup facts.",
-            city_info["id"],
-            type(exc).__name__,
-        )
+        if not isinstance(hourly, dict):
+            hourly = {}
+    except Exception:
         hourly = {}
 
     rain_items = []
@@ -415,11 +458,11 @@ def get_payo(
     rain_values = hourly.get("precipitation_probability", []) if isinstance(hourly, dict) else []
     if isinstance(times, list) and isinstance(rain_values, list):
         for index, timestamp in enumerate(times):
-            if isinstance(timestamp, str) and timestamp.startswith(date) and index < len(rain_values):
-                chance = rain_values[index]
-                if isinstance(chance, (int, float)) and not isinstance(chance, bool):
-                    iso_time = timestamp if "+" in timestamp else f"{timestamp}+08:00"
-                    rain_items.append({"time": iso_time, "chance_percent": chance})
+            parsed = _forecast_timestamp(timestamp)
+            if parsed is not None and parsed.date().isoformat() == date and index < len(rain_values):
+                chance = _valid_rain_probability(rain_values[index])
+                if chance is not None:
+                    rain_items.append({"time": parsed.isoformat(), "chance_percent": chance})
 
     heat_values = hourly.get("apparent_temperature", []) if isinstance(hourly, dict) else []
     heat_values_for_date = []
@@ -441,8 +484,12 @@ def get_payo(
     else:
         heat_level = "OK"
 
-    leave_rain = _hour_value(hourly, date, leave_time, "precipitation_probability") if leave_time else None
-    return_rain = _hour_value(hourly, date, return_time, "precipitation_probability") if return_time else None
+    leave_rain = _valid_rain_probability(
+        _hour_value(hourly, resolved_leave_date, leave_time, "precipitation_probability")
+    ) if leave_time else None
+    return_rain = _valid_rain_probability(
+        _hour_value(hourly, resolved_return_date, return_time, "precipitation_probability")
+    ) if return_time else None
 
     facts = {
         "city": city_info["name"],
@@ -458,7 +505,11 @@ def get_payo(
         "heat_level": heat_level,
     }
 
-    result = make_payo(facts)
+    result = payo_cache.get_or_create(
+        facts, make_payo,
+        travel_dates=(resolved_leave_date if leave_time else None,
+                      resolved_return_date if return_time else None),
+    )
     if isinstance(result, dict):
         text = result.get("payo", result.get("text", ""))
         source = result.get("message_source", result.get("source", "backup"))
